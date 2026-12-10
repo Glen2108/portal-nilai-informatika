@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Nilai Informatika — SMAN 4 Manado</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS v3 CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Firebase Realtime Database (Compat SDK for easy static hosting on Vercel) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white transition-colors duration-300">
+
+  <!-- ===================================================================== -->
+  <!-- POPUP AWAL TRANSPARAN (WAJIB SEBELUM MASUK HALAMAN UTAMA)            -->
+  <!-- ===================================================================== -->
+  <div id="gatekeeper-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
+    <div class="w-full max-w-lg rounded-3xl border border-white/25 dark:border-slate-700/70 bg-white/85 dark:bg-slate-900/80 backdrop-blur-xl shadow-2xl overflow-hidden">
+      <!-- Top Bar -->
+      <div class="px-6 py-5 bg-gradient-to-r from-blue-700/90 via-indigo-700/90 to-blue-800/90 text-white flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <img id="gatekeeper-logo-preview" src="./assets/logo-sman4.svg" alt="Logo SMAN 4 Manado" class="w-11 h-11 rounded-xl bg-white/95 p-1 object-contain shadow" />
+          <div>
+            <p class="text-[11px] uppercase tracking-widest text-blue-100 font-semibold">Gerbang Verifikasi Akses</p>
+            <h2 class="text-lg font-extrabold leading-tight">Portal Nilai Informatika</h2>
+          </div>
+        </div>
+        <span class="px-3 py-1 rounded-full text-xs font-semibold bg-white/15 border border-white/20">
+          2026/2027
+        </span>
+      </div>
+
+      <!-- Form Gatekeeper -->
+      <form id="gatekeeper-form" class="p-6 space-y-4" novalidate>
+        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          Masukkan <strong class="text-slate-900 dark:text-white">Nama Lengkap</strong> dan <strong class="text-slate-900 dark:text-white">Pilihan Kelas</strong> untuk melihat hasil nilai Semester Ganjil (Juli–November 2026), atau pilih mode <strong class="text-blue-700 dark:text-blue-400">Admin Guru</strong>.
+        </p>
+
+        <!-- Role Switcher -->
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80">
+          <button type="button" id="role-btn-student" data-role="student"
+            class="role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-sm">
+            Akses Siswa
+          </button>
+          <button type="button" id="role-btn-admin" data-role="admin"
+            class="role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+            Akses Admin Guru
+          </button>
+        </div>
+
+        <!-- Nama Lengkap -->
+        <div>
+          <label for="gatekeeper-name" class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Nama Lengkap <span class="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            id="gatekeeper-name"
+            placeholder="Contoh: Gabriella Rondonuwu"
+            autocomplete="off"
+            class="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-300/80 dark:border-slate-600/80 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+          />
+          <p id="gatekeeper-name-hint" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            Wajib diisi (hanya huruf, spasi, dan tanda baca nama; angka/simbol terlarang &amp; dicegah duplikat data baru).
+          </p>
+        </div>
+
+        <!-- Pilihan Kelas -->
+        <div>
+          <label for="gatekeeper-class" class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Pilihan Kelas <span class="text-rose-500">*</span>
+          </label>
+          <select
+            id="gatekeeper-class"
+            class="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-300/80 dark:border-slate-600/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+          >
+            <option value="">-- Pilih Kelas --</option>
+            <option value="X-2">Kelas X-2 (KKM: 75)</option>
+            <option value="XI-2">Kelas XI-2 (KKM: 78)</option>
+            <option value="XII-5">Kelas XII-5 (KKM: 80)</option>
+          </select>
+        </div>
+
+        <!-- Password Admin (Muncul saat mode Admin Guru dipilih) -->
+        <div id="admin-password-wrapper" class="hidden space-y-1.5 pt-1">
+          <label for="gatekeeper-password" class="block text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+            Password Admin Guru <span class="text-rose-500">*</span>
+          </label>
+          <input
+            type="password"
+            id="gatekeeper-password"
+            placeholder="Masukkan password admin"
+            class="w-full px-4 py-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
+          />
+        </div>
+
+        <!-- Submit Button -->
+        <button
+          type="submit"
+          id="gatekeeper-submit"
+          class="w-full py-3.5 px-5 rounded-xl bg-blue-700 hover:bg-blue-800 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-blue-700/25 transition flex items-center justify-center gap-2"
+        >
+          <span>Masuk ke Portal Nilai</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- NAVBAR RESPONSIF (DESKTOP & MOBILE DRAWER)                            -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand / Sync Badge -->
+      <div class="flex items-center gap-3 min-w-0">
+        <span id="sync-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          Mode Lokal
+        </span>
+        <span id="active-session-pill" class="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 truncate max-w-[240px]">
+          Belum masuk
+        </span>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1.5" aria-label="Navigasi Utama">
+        <button type="button" data-nav="beranda" class="nav-link px-3.5 py-2 rounded-xl text-sm font-semibold transition">
+          Hasil Nilai Saya
+        </button>
+        <button type="button" data-nav="rekap-kelas" class="nav-link px-3.5 py-2 rounded-xl text-sm font-semibold transition">
+          Rekap Kelas
+        </button>
+        <button type="button" data-nav="panduan-kkm" class="nav-link px-3.5 py-2 rounded-xl text-sm font-semibold transition">
+          KKM &amp; Kriteria
+        </button>
+        <button type="button" data-nav="kelola-admin" id="nav-admin-btn" class="nav-link hidden px-3.5 py-2 rounded-xl text-sm font-semibold transition">
+          Kelola Nilai (Admin)
+        </button>
+      </nav>
+
+      <!-- Right Actions: Theme Toggle, Ganti Pengguna, Mobile Hamburger -->
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          id="theme-toggle-btn"
+          aria-label="Ganti Tema Gelap/Terang"
+          class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+        >
+          <span id="theme-icon-sun" class="hidden">☀️</span>
+          <span id="theme-icon-moon">🌙</span>
+        </button>
+
+        <button
+          type="button"
+          id="reopen-gatekeeper-btn"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+        >
+          Ganti Pengguna
+        </button>
+
+        <button
+          type="button"
+          id="mobile-menu-btn"
+          aria-label="Buka Menu Navigasi"
+          class="md:hidden p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Drawer Menu -->
+  <div id="mobile-drawer-backdrop" class="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs hidden md:hidden"></div>
+  <aside id="mobile-drawer" class="fixed top-0 right-0 bottom-0 z-50 w-72 max-w-[85vw] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl transform translate-x-full transition-transform duration-300 md:hidden flex flex-col justify-between p-5">
+    <div class="space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <span class="font-extrabold text-base text-blue-700 dark:text-blue-400">Menu Navigasi</span>
+        <button type="button" id="mobile-drawer-close" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+          ✕
+        </button>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <button type="button" data-nav="beranda" class="mobile-nav-link w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition">
+          Hasil Nilai Saya
+        </button>
+        <button type="button" data-nav="rekap-kelas" class="mobile-nav-link w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition">
+          Rekap Kelas
+        </button>
+        <button type="button" data-nav="panduan-kkm" class="mobile-nav-link w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition">
+          KKM &amp; Kriteria
+        </button>
+        <button type="button" data-nav="kelola-admin" id="mobile-nav-admin-btn" class="mobile-nav-link hidden w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition">
+          Kelola Nilai (Admin)
+        </button>
+      </div>
+    </div>
+
+    <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+      <button type="button" id="mobile-reopen-gatekeeper-btn" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">
+        Ganti Nama / Kelas / Admin
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- KOP SURAT & HEADER RESMI SEKOLAH                                      -->
+  <!-- ===================================================================== -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+    <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-7">
+      <!-- Kop Instansi -->
+      <div class="flex flex-col md:flex-row items-center gap-5 pb-5 border-b-4 border-double border-slate-800 dark:border-slate-300">
+        <!-- Logo Sekolah + Upload Logo -->
+        <div class="flex flex-col items-center gap-2 shrink-0">
+          <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2 flex items-center justify-center shadow-inner overflow-hidden">
+            <img id="school-logo-img" src="./assets/logo-sman4.svg" alt="Logo SMA Negeri 4 Manado" class="w-full h-full object-contain" />
+          </div>
+          <label for="logo-upload-input" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition">
+            <span>Upload Logo Sekolah</span>
+          </label>
+          <input type="file" id="logo-upload-input" accept="image/*" class="hidden" />
+        </div>
+
+        <!-- Teks Kop Resmi -->
+        <div class="flex-1 text-center space-y-0.5">
+          <p class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            Pemerintah Provinsi Sulawesi Utara
+          </p>
+          <p class="text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+            Dinas Pendidikan Daerah
+          </p>
+          <h1 class="text-xl sm:text-3xl font-extrabold uppercase tracking-tight text-blue-900 dark:text-blue-400 pt-0.5">
+            SMA Negeri 4 Manado
+          </h1>
+          <p class="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400">
+            Terakreditasi "A" Unggul
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 pt-0.5">
+            Jl. Manguni 11, Kelurahan Perkamil, Kecamatan Paal Dua, Kota Manado
+          </p>
+        </div>
+      </div>
+
+      <!-- Sub-Header Informasi Mata Pelajaran & Semester -->
+      <div class="pt-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+        <div class="md:col-span-2 space-y-1 text-center md:text-left">
+          <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+            Periode Juli – November 2026
+          </span>
+          <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+            Hasil Nilai Akhir Semester Ganjil 2026/2027
+          </h2>
+          <p class="text-sm font-medium text-slate-600 dark:text-slate-300">
+            Mata Pelajaran : <strong class="text-slate-900 dark:text-white">Informatika</strong>
+          </p>
+          <p class="text-sm font-medium text-slate-600 dark:text-slate-300">
+            Guru : <strong class="text-slate-900 dark:text-white">Glendy A. Taawoeda,S.Pd</strong>
+          </p>
+        </div>
+
+        <!-- Ringkasan KKM Singkat -->
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-4">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Standar KKM Kelas
+          </p>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">X-2</div>
+              <div class="text-base font-extrabold text-blue-700 dark:text-blue-400">75</div>
+            </div>
+            <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">XI-2</div>
+              <div class="text-base font-extrabold text-blue-700 dark:text-blue-400">78</div>
+            </div>
+            <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">XII-5</div>
+              <div class="text-base font-extrabold text-blue-700 dark:text-blue-400">80</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- KONTEN UTAMA BERDASARKAN HALAMAN AKTIF                                -->
+  <!-- ===================================================================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- HALAMAN 1: HASIL NILAI SAYA -->
+    <section id="page-beranda" class="page-section space-y-6">
+      <div id="student-result-container" class="space-y-6"></div>
+    </section>
+
+    <!-- HALAMAN 2: REKAP KELAS -->
+    <section id="page-rekap-kelas" class="page-section hidden space-y-6">
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h3 class="text-xl font-extrabold text-slate-900 dark:text-white">Rekapitulasi Nilai Per Kelas</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">
+              Pantau capaian nilai akhir siswa Informatika Semester Ganjil 2026/2027 berdasarkan kelas dan KKM.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="rekap-class-filter" class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600">
+              <option value="ALL">Semua Kelas</option>
+              <option value="X-2">Kelas X-2 (KKM 75)</option>
+              <option value="XI-2">Kelas XI-2 (KKM 78)</option>
+              <option value="XII-5">Kelas XII-5 (KKM 80)</option>
+            </select>
+            <input
+              type="text"
+              id="rekap-search-input"
+              placeholder="Cari nama siswa..."
+              class="px-3.5 py-2 rounded-xl text-sm bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+        </div>
+
+        <div id="rekap-stats-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6"></div>
+
+        <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800/90 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <th class="py-3.5 px-4 font-bold">No</th>
+                <th class="py-3.5 px-4 font-bold">Nama Siswa</th>
+                <th class="py-3.5 px-4 font-bold">Kelas</th>
+                <th class="py-3.5 px-4 font-bold text-center">Formatif</th>
+                <th class="py-3.5 px-4 font-bold text-center">PTS</th>
+                <th class="py-3.5 px-4 font-bold text-center">PAS</th>
+                <th class="py-3.5 px-4 font-bold text-center">Nilai Akhir</th>
+                <th class="py-3.5 px-4 font-bold text-center">KKM</th>
+                <th class="py-3.5 px-4 font-bold text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="rekap-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- HALAMAN 3: KKM & KRITERIA -->
+    <section id="page-panduan-kkm" class="page-section hidden space-y-6">
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-6">
+        <div>
+          <h3 class="text-xl font-extrabold text-slate-900 dark:text-white">Kriteria Ketuntasan Minimal (KKM) &amp; Bobot Penilaian</h3>
+          <p class="text-sm text-slate-500 dark:text-slate-400">
+            Ketentuan penilaian mata pelajaran Informatika Semester Ganjil (Juli–November 2026) Tahun Ajaran 2026/2027.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="p-5 rounded-2xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">Kelas X-2</div>
+            <div class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">KKM 75</div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 mt-2">
+              Fokus dasar berpikir komputasional, sistem komputer, jaringan komputer &amp; internet, serta analisis data awal.
+            </p>
+          </div>
+          <div class="p-5 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20">
+            <div class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Kelas XI-2</div>
+            <div class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">KKM 78</div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 mt-2">
+              Fokus algoritma &amp; pemrograman terstruktur, strategi algoritmik, pengembangan perangkat lunak, dan dampak sosial TI.
+            </p>
+          </div>
+          <div class="p-5 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Kelas XII-5</div>
+            <div class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">KKM 80</div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 mt-2">
+              Fokus analisis data lanjutan, pemrograman aplikatif, proyek lintas bidang informatika, dan kesiapan asesmen akhir.
+            </p>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-5 space-y-2">
+          <h4 class="font-bold text-slate-900 dark:text-white">Formula Nilai Akhir Semester Ganjil</h4>
+          <p class="text-sm text-slate-600 dark:text-slate-300">
+            <strong>Nilai Akhir</strong> dihitung dari rata-rata berbobot komponen <strong>Formatif (40%)</strong>, <strong>Penilaian Tengah Semester / PTS (30%)</strong>, dan <strong>Penilaian Akhir Semester / PAS (30%)</strong>, dibulatkan ke bilangan bulat terdekat. Siswa dinyatakan <strong>Tuntas</strong> jika Nilai Akhir &ge; KKM kelas masing-masing.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- HALAMAN 4: KELOLA NILAI (KHUSUS ADMIN GURU) -->
+    <section id="page-kelola-admin" class="page-section hidden space-y-6">
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 mb-1">
+              Mode Terotentikasi Admin
+            </span>
+            <h3 class="text-xl font-extrabold text-slate-900 dark:text-white">Kelola Data Nilai Siswa Informatika</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400">
+              Tambah, perbarui, atau hapus data nilai siswa secara realtime (Firebase / Penyimpanan Lokal).
+            </p>
+          </div>
+          <button type="button" id="reset-demo-data-btn" class="px-4 py-2 rounded-xl text-xs font-bold border border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40 transition">
+            Pulihkan Data Contoh
+          </button>
+        </div>
+
+        <!-- Form Tambah / Edit Nilai -->
+        <form id="admin-grade-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+          <input type="hidden" id="admin-edit-id" />
+
+          <div class="lg:col-span-2">
+            <label for="admin-student-name" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Nama Lengkap Siswa</label>
+            <input type="text" id="admin-student-name" placeholder="Nama lengkap tanpa angka" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+
+          <div>
+            <label for="admin-student-class" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Kelas</label>
+            <select id="admin-student-class" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600">
+              <option value="X-2">X-2</option>
+              <option value="XI-2">XI-2</option>
+              <option value="XII-5">XII-5</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="admin-score-formatif" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Formatif (0-100)</label>
+            <input type="number" id="admin-score-formatif" min="0" max="100" placeholder="85" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+
+          <div>
+            <label for="admin-score-pts" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">PTS (0-100)</label>
+            <input type="number" id="admin-score-pts" min="0" max="100" placeholder="82" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+
+          <div>
+            <label for="admin-score-pas" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">PAS (0-100)</label>
+            <input type="number" id="admin-score-pas" min="0" max="100" placeholder="88" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          </div>
+
+          <div class="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center gap-2 pt-1">
+            <button type="submit" id="admin-save-btn" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-blue-700 hover:bg-blue-800 text-white shadow transition">
+              Simpan Data Nilai
+            </button>
+            <button type="button" id="admin-cancel-edit-btn" class="hidden px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-300 transition">
+              Batal Edit
+            </button>
+          </div>
+        </form>
+
+        <!-- Tabel Admin -->
+        <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800/90 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <th class="py-3 px-4 font-bold">Nama Siswa</th>
+                <th class="py-3 px-4 font-bold">Kelas</th>
+                <th class="py-3 px-4 font-bold text-center">Formatif</th>
+                <th class="py-3 px-4 font-bold text-center">PTS</th>
+                <th class="py-3 px-4 font-bold text-center">PAS</th>
+                <th class="py-3 px-4 font-bold text-center">Akhir</th>
+                <th class="py-3 px-4 font-bold text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="admin-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- FOOTER LENGKAP DENGAN TAUTAN CEPAT & KONTAK GURU MAPEL                -->
+  <!-- ===================================================================== -->
+  <footer class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 md:grid-cols-3 gap-8">
+      <!-- Identitas Sekolah -->
+      <div class="space-y-2">
+        <h4 class="text-base font-extrabold text-slate-900 dark:text-white">SMA Negeri 4 Manado</h4>
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          Jl. Manguni 11, Kelurahan Perkamil, Kecamatan Paal Dua, Kota Manado, Sulawesi Utara. Terakreditasi "A" Unggul.
+        </p>
+        <p class="text-xs font-semibold text-blue-700 dark:text-blue-400 pt-1">
+          Semester Ganjil (Juli–November 2026) • TA 2026/2027
+        </p>
+      </div>
+
+      <!-- Tautan Cepat -->
+      <div class="space-y-2">
+        <h4 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Tautan Cepat</h4>
+        <ul class="space-y-1.5 text-sm text-slate-600 dark:text-slate-400">
+          <li><button type="button" data-nav="beranda" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Hasil Nilai Saya</button></li>
+          <li><button type="button" data-nav="rekap-kelas" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Rekapitulasi Kelas (X-2, XI-2, XII-5)</button></li>
+          <li><button type="button" data-nav="panduan-kkm" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Standar KKM &amp; Bobot Nilai</button></li>
+          <li><button type="button" id="footer-gatekeeper-btn" class="hover:text-blue-600 dark:hover:text-blue-400 transition">Popup Verifikasi Nama &amp; Kelas</button></li>
+        </ul>
+      </div>
+
+      <!-- Kontak Guru Mapel -->
+      <div class="space-y-2">
+        <h4 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Kontak Guru Mata Pelajaran</h4>
+        <p class="text-sm font-bold text-slate-900 dark:text-white">Glendy A. Taawoeda,S.Pd</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Guru Mapel Informatika — SMA Negeri 4 Manado</p>
+        <a
+          href="https://wa.me/6285242917488"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-2 mt-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow transition"
+        >
+          <span>WhatsApp: 085242917488</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="border-t border-slate-200 dark:border-slate-800 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+      &copy; 2026 Portal Nilai Informatika SMA Negeri 4 Manado. Dikembangkan untuk Semester Ganjil 2026/2027.
+    </div>
+  </footer>
+
+  <!-- Modular JS Files -->
+  <script src="./js/firebase-config.js"></script>
+  <script src="./js/data.js"></script>
+  <script src="./js/validation.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
