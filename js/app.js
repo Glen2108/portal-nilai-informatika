@@ -1,9 +1,11 @@
 // ============================================================================
 // APLIKASI UTAMA PORTAL NILAI INFORMATIKA — SMA NEGERI 4 MANADO
-// Mendukung Firebase Realtime Database + Fallback localStorage + SweetAlert2
+// Login Admin Murni Firebase Auth saat Firebase Aktif + Realtime Database (Per Kelas) + SweetAlert2
 // ============================================================================
 
 (function () {
+  const AVAILABLE_CLASSES = ["X-2", "XI-2", "XII-5"];
+
   const state = {
     grades: [],
     activePage: "beranda",
@@ -12,11 +14,15 @@
     currentUserClass: "",
     isVerified: false,
     firebaseReady: false,
+    authReady: false,
+    auth: null,
     dbRef: null,
     logoRef: null,
   };
 
-  // Helper SweetAlert2
+  let authInitResolved = false;
+  const classListeners = [];
+
   const notify = {
     toast(icon, title) {
       if (!window.Swal) return;
@@ -50,7 +56,6 @@
     },
   };
 
-  // DOM References
   const dom = {
     gatekeeperOverlay: document.getElementById("gatekeeper-overlay"),
     gatekeeperForm: document.getElementById("gatekeeper-form"),
@@ -120,28 +125,129 @@
     };
   }
 
-  // =========================================================================
-  // LOGOUT CEPAT (KELUAR KE POPUP AWAL)
-  // =========================================================================
-  function performQuickLogout(showNotice = true) {
-    state.isVerified = false;
-    state.role = "student";
-    state.currentUserName = "";
-    state.currentUserClass = "";
-    updateAdminVisibility(false);
-    updateSessionUI();
-    resetAdminForm();
-    navigateTo("beranda");
-    renderAllViews();
-    openGatekeeper();
-    if (showNotice) {
-      notify.toast("info", "Sesi diakhiri. Silakan verifikasi ulang.");
+  function isLockedStudentSession() {
+    return state.role === "student" && state.isVerified && Boolean(state.currentUserClass);
+  }
+
+  function syncRekapClassLock() {
+    if (!dom.rekapClassFilter) return;
+
+    const locked = isLockedStudentSession();
+    const options = Array.from(dom.rekapClassFilter.options);
+
+    if (locked) {
+      dom.rekapClassFilter.value = state.currentUserClass;
+      dom.rekapClassFilter.disabled = true;
+      options.forEach((opt) => {
+        const isAllowed = opt.value === state.currentUserClass;
+        opt.disabled = !isAllowed;
+        opt.hidden = !isAllowed;
+      });
+    } else {
+      dom.rekapClassFilter.disabled = false;
+      options.forEach((opt) => {
+        opt.disabled = false;
+        opt.hidden = false;
+      });
     }
   }
 
-  // =========================================================================
-  // TEMA DARK / LIGHT MODE
-  // =========================================================================
+  function getClassGradesRef(className) {
+    const db = window.firebase.database();
+    const basePath = String(window.FIREBASE_DB_PATH || "").replace(/\/+$/, "");
+    return db.ref(`${basePath}/${className}`);
+  }
+
+  function detachClassListeners() {
+    while (classListeners.length > 0) {
+      const { ref, cb } = classListeners.pop();
+      ref.off("value", cb);
+    }
+  }
+
+  function attachGradesListeners() {
+    if (!state.firebaseReady || typeof window.firebase === "undefined") return;
+    detachClassListeners();
+
+    const locked = isLockedStudentSession();
+    const targetClasses = locked ? [state.currentUserClass] : AVAILABLE_CLASSES;
+    const buckets = {};
+
+    const rebuildFromBuckets = () => {
+      const merged = [];
+      targetClasses.forEach((cls) => {
+        const items = buckets[cls] || [];
+        items.forEach((item) => merged.push({ ...item, kelas: cls }));
+      });
+      state.grades = merged;
+      saveLocalGrades(merged);
+      renderAllViews();
+    };
+
+    targetClasses.forEach((cls) => {
+      const ref = getClassGradesRef(cls);
+      const cb = (snapshot) => {
+        const val = snapshot.val();
+        buckets[cls] =
+          val && typeof val === "object"
+            ? Object.entries(val)
+                .map(([key, item]) => ({
+                  id: (item && item.id) || key,
+                  ...(item || {}),
+                  kelas: cls,
+                }))
+                .filter((x) => x && x.nama)
+            : [];
+        rebuildFromBuckets();
+      };
+      ref.on("value", cb);
+      classListeners.push({ ref, cb });
+    });
+  }
+
+  function syncGradesToFirebaseByClass(nextGrades, targetClasses = AVAILABLE_CLASSES) {
+    const promises = targetClasses.map((cls) => {
+      const payload = {};
+      nextGrades
+        .filter((item) => item.kelas === cls)
+        .forEach((item) => {
+          payload[item.id] = { ...item, kelas: cls };
+        });
+      return getClassGradesRef(cls).set(payload);
+    });
+    return Promise.all(promises);
+  }
+
+  function performQuickLogout(showNotice = true) {
+    const finishLogout = () => {
+      state.isVerified = false;
+      state.role = "student";
+      state.currentUserName = "";
+      state.currentUserClass = "";
+      updateAdminVisibility(false);
+      updateSessionUI();
+      syncRekapClassLock();
+      attachGradesListeners();
+      resetAdminForm();
+      navigateTo("beranda");
+      renderAllViews();
+      openGatekeeper();
+      if (showNotice) {
+        notify.toast("info", "Sesi diakhiri. Silakan verifikasi ulang.");
+      }
+    };
+
+    if (state.authReady && state.auth && state.auth.currentUser) {
+      state.auth
+        .signOut()
+        .catch(() => {})
+        .finally(finishLogout);
+      return;
+    }
+
+    finishLogout();
+  }
+
   function initTheme() {
     const saved = localStorage.getItem(window.STORAGE_KEYS.THEME);
     const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -158,9 +264,6 @@
     }
   }
 
-  // =========================================================================
-  // PENYIMPANAN DATA (FIREBASE REALTIME + LOCALSTORAGE FALLBACK)
-  // =========================================================================
   function saveLocalGrades(list) {
     localStorage.setItem(window.STORAGE_KEYS.GRADES, JSON.stringify(list));
   }
@@ -178,24 +281,23 @@
     return seeded;
   }
 
-  function persistGrades(nextGrades, actionLabel = "Data diperbarui") {
+  function persistGrades(nextGrades, actionLabel = "Data diperbarui", affectedClasses = AVAILABLE_CLASSES) {
     state.grades = nextGrades;
     saveLocalGrades(nextGrades);
 
-    if (state.firebaseReady && state.dbRef) {
-      const payload = {};
-      nextGrades.forEach((item) => {
-        payload[item.id] = item;
-      });
-      state.dbRef
-        .set(payload)
+    if (state.firebaseReady) {
+      syncGradesToFirebaseByClass(nextGrades, affectedClasses)
         .then(() => {
           renderAllViews();
           notify.toast("success", `${actionLabel} (Realtime Firebase)`);
         })
-        .catch(() => {
+        .catch((err) => {
           renderAllViews();
-          notify.toast("warning", `${actionLabel} (Tersimpan Lokal)`);
+          const msg =
+            err && err.code === "PERMISSION_DENIED"
+              ? `${actionLabel} secara lokal (Sesi Firebase Auth admin tidak memiliki izin tulis)`
+              : `${actionLabel} (Tersimpan Lokal)`;
+          notify.toast("warning", msg);
         });
     } else {
       renderAllViews();
@@ -208,11 +310,46 @@
     if (isRealtime) {
       dom.syncBadge.className =
         "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300";
-      dom.syncBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>Firebase Realtime';
+      dom.syncBadge.innerHTML =
+        '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>Firebase Realtime';
     } else {
       dom.syncBadge.className =
         "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300";
       dom.syncBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span>Mode Lokal';
+    }
+  }
+
+  function syncAdminSessionFromAuthUser(user) {
+    const roleCfg = getRoleConfig("admin");
+    const expectedEmail = String(window.FIREBASE_ADMIN_EMAIL || "").trim().toLowerCase();
+    const userEmail = String((user && user.email) || "").trim().toLowerCase();
+
+    const isAuthorizedAdmin = Boolean(user && (!expectedEmail || userEmail === expectedEmail));
+
+    if (isAuthorizedAdmin) {
+      state.role = "admin";
+      state.currentUserName = roleCfg.defaultDisplayName || "Glendy A. Taawoeda,S.Pd";
+      state.currentUserClass = roleCfg.defaultClassScope || "Semua Kelas";
+      state.isVerified = true;
+      updateAdminVisibility(true);
+      updateSessionUI();
+      syncRekapClassLock();
+      attachGradesListeners();
+      closeGatekeeper();
+      navigateTo("kelola-admin");
+      renderAllViews();
+    } else if (state.role === "admin" && state.isVerified) {
+      state.isVerified = false;
+      state.role = "student";
+      state.currentUserName = "";
+      state.currentUserClass = "";
+      updateAdminVisibility(false);
+      updateSessionUI();
+      syncRekapClassLock();
+      attachGradesListeners();
+      navigateTo("beranda");
+      renderAllViews();
+      openGatekeeper();
     }
   }
 
@@ -223,11 +360,13 @@
     if (savedLogo) applyLogoImage(savedLogo);
 
     const cfg = window.FIREBASE_CONFIG;
-    const hasFirebaseLib = typeof window.firebase !== "undefined" && cfg && cfg.apiKey && !cfg.apiKey.includes("ISI_API_KEY");
+    const hasFirebaseLib =
+      typeof window.firebase !== "undefined" && cfg && cfg.apiKey && !cfg.apiKey.includes("ISI_API_KEY");
 
     if (!hasFirebaseLib) {
       setSyncBadge(false);
       renderAllViews();
+      openGatekeeper();
       return;
     }
 
@@ -235,29 +374,14 @@
       if (!window.firebase.apps.length) {
         window.firebase.initializeApp(cfg);
       }
+
       const db = window.firebase.database();
       state.dbRef = db.ref(window.FIREBASE_DB_PATH);
       state.logoRef = db.ref(window.FIREBASE_LOGO_PATH);
       state.firebaseReady = true;
       setSyncBadge(true);
 
-      state.dbRef.on("value", (snapshot) => {
-        const val = snapshot.val();
-        if (val && typeof val === "object") {
-          const list = Object.values(val).filter((x) => x && x.nama && x.kelas);
-          if (list.length > 0) {
-            state.grades = list;
-            saveLocalGrades(list);
-            renderAllViews();
-          }
-        } else {
-          const seedObj = {};
-          state.grades.forEach((item) => {
-            seedObj[item.id] = item;
-          });
-          state.dbRef.set(seedObj);
-        }
-      });
+      attachGradesListeners();
 
       state.logoRef.on("value", (snapshot) => {
         const logoData = snapshot.val();
@@ -266,15 +390,29 @@
           localStorage.setItem(window.STORAGE_KEYS.LOGO, logoData);
         }
       });
+
+      if (typeof window.firebase.auth === "function") {
+        state.auth = window.firebase.auth();
+        state.authReady = true;
+        state.auth.onAuthStateChanged((user) => {
+          syncAdminSessionFromAuthUser(user);
+          if (!authInitResolved) {
+            authInitResolved = true;
+            if (!user && !state.isVerified) {
+              openGatekeeper();
+            }
+          }
+        });
+      } else {
+        openGatekeeper();
+      }
     } catch (_) {
       setSyncBadge(false);
       renderAllViews();
+      openGatekeeper();
     }
   }
 
-  // =========================================================================
-  // UPLOAD LOGO SEKOLAH
-  // =========================================================================
   function applyLogoImage(dataUrl) {
     if (dom.schoolLogoImg) dom.schoolLogoImg.src = dataUrl;
     if (dom.gatekeeperLogoPreview) dom.gatekeeperLogoPreview.src = dataUrl;
@@ -307,9 +445,6 @@
     reader.readAsDataURL(file);
   }
 
-  // =========================================================================
-  // POPUP AWAL (GATEKEEPER) & VALIDASI BERBEDA UNTUK SISWA VS ADMIN GURU
-  // =========================================================================
   function switchGatekeeperRole(nextRole) {
     state.role = nextRole;
     const isAdmin = nextRole === "admin";
@@ -323,7 +458,10 @@
       ? "role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300 shadow-sm"
       : "role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white";
 
-    dom.studentFieldsWrapper.classList.toggle("hidden", isAdmin || (!roleCfg.requireName && !roleCfg.requireClass));
+    dom.studentFieldsWrapper.classList.toggle(
+      "hidden",
+      isAdmin || (!roleCfg.requireName && !roleCfg.requireClass)
+    );
     dom.adminPasswordWrapper.classList.toggle("hidden", !isAdmin && !roleCfg.requirePassword);
 
     if (dom.gatekeeperDescription) {
@@ -351,30 +489,86 @@
     dom.gatekeeperOverlay.classList.add("hidden");
   }
 
+  function completeAdminLogin(displayName, classScope) {
+    state.currentUserName = displayName;
+    state.currentUserClass = classScope;
+    state.isVerified = true;
+    updateAdminVisibility(true);
+    updateSessionUI();
+    syncRekapClassLock();
+    attachGradesListeners();
+    closeGatekeeper();
+    navigateTo("kelola-admin");
+    renderAllViews();
+    notify.success("Login Admin Berhasil", `Selamat datang, ${state.currentUserName} (Admin Informatika).`);
+  }
+
+  function mapFirebaseAuthError(code) {
+    switch (code) {
+      case "auth/invalid-credential":
+      case "auth/wrong-password":
+      case "auth/user-not-found":
+        return "Password Admin Guru tidak sesuai dengan akun di Firebase Authentication.";
+      case "auth/invalid-email":
+        return "Format email pada window.FIREBASE_ADMIN_EMAIL tidak valid.";
+      case "auth/too-many-requests":
+        return "Terlalu banyak percobaan login gagal. Coba lagi beberapa saat.";
+      case "auth/network-request-failed":
+        return "Koneksi jaringan terputus saat menghubungi Firebase Authentication.";
+      default:
+        return "Gagal melakukan autentikasi Admin Guru melalui Firebase Authentication.";
+    }
+  }
+
   function handleGatekeeperSubmit(e) {
     e.preventDefault();
     const roleCfg = getRoleConfig(state.role);
 
     if (state.role === "admin") {
-      const password = dom.gatekeeperPassword.value;
-      if (!password) {
+      const passwordInput = dom.gatekeeperPassword.value.trim();
+      if (!passwordInput) {
         notify.error("Password Wajib Diisi", "Silakan masukkan password Admin Guru untuk melanjutkan.");
         return;
       }
-      if (password !== window.ADMIN_PASSWORD) {
+
+      const displayName = roleCfg.defaultDisplayName || "Glendy A. Taawoeda,S.Pd";
+      const classScope = roleCfg.defaultClassScope || "Semua Kelas";
+
+      if (state.firebaseReady) {
+        if (!state.authReady || !state.auth) {
+          notify.error(
+            "Firebase Auth Belum Siap",
+            "Pastikan SDK Firebase Authentication dimuat dan diinisialisasi dengan benar."
+          );
+          return;
+        }
+
+        const adminEmail = String(window.FIREBASE_ADMIN_EMAIL || "").trim();
+        if (!adminEmail) {
+          notify.error(
+            "Email Admin Belum Diatur",
+            "Isi window.FIREBASE_ADMIN_EMAIL pada js/firebase-config.js agar login password terhubung ke Firebase Auth."
+          );
+          return;
+        }
+
+        state.auth
+          .signInWithEmailAndPassword(adminEmail, passwordInput)
+          .then(() => {
+            completeAdminLogin(displayName, classScope);
+          })
+          .catch((err) => {
+            notify.error("Autentikasi Admin Gagal", mapFirebaseAuthError(err && err.code));
+          });
+        return;
+      }
+
+      if (passwordInput !== window.ADMIN_PASSWORD) {
         notify.error("Password Admin Salah", "Password yang Anda masukkan tidak sesuai untuk akses Admin Guru.");
         return;
       }
 
-      state.currentUserName = roleCfg.defaultDisplayName || "Glendy A. Taawoeda,S.Pd";
-      state.currentUserClass = roleCfg.defaultClassScope || "Semua Kelas";
-      state.isVerified = true;
-      updateAdminVisibility(true);
-      updateSessionUI();
-      closeGatekeeper();
-      navigateTo("kelola-admin");
-      renderAllViews();
-      notify.success("Login Admin Berhasil", `Selamat datang, ${state.currentUserName} (Admin Informatika).`);
+      completeAdminLogin(displayName, classScope);
       return;
     }
 
@@ -400,10 +594,15 @@
     state.isVerified = true;
     updateAdminVisibility(false);
     updateSessionUI();
+    syncRekapClassLock();
+    attachGradesListeners();
     closeGatekeeper();
     navigateTo("beranda");
     renderAllViews();
-    notify.success("Verifikasi Berhasil", `Menampilkan nilai Informatika untuk ${state.currentUserName} (${selectedClass}).`);
+    notify.success(
+      "Verifikasi Berhasil",
+      `Akses dikunci ke kelas ${state.currentUserClass} untuk ${state.currentUserName}.`
+    );
   }
 
   function updateAdminVisibility(isAdmin) {
@@ -424,9 +623,6 @@
     dom.sessionPill.textContent = `Siswa: ${state.currentUserName} (${state.currentUserClass})`;
   }
 
-  // =========================================================================
-  // NAVIGASI HALAMAN & MOBILE DRAWER
-  // =========================================================================
   function navigateTo(pageKey) {
     if (pageKey === "kelola-admin" && state.role !== "admin") {
       notify.error("Akses Terbatas", "Halaman Kelola Nilai hanya dapat diakses oleh Admin Guru.");
@@ -447,6 +643,10 @@
       btn.classList.toggle("active", btn.dataset.nav === pageKey);
     });
 
+    if (pageKey === "rekap-kelas") {
+      syncRekapClassLock();
+    }
+
     closeMobileDrawer();
   }
 
@@ -464,9 +664,6 @@
     }, 250);
   }
 
-  // =========================================================================
-  // RENDER HALAMAN HASIL NILAI SAYA
-  // =========================================================================
   function renderStudentResult() {
     if (!dom.studentResultContainer) return;
 
@@ -508,7 +705,7 @@
     const userKey = window.normalizeNameKey(state.currentUserName);
     const matched = state.grades.find(
       (item) => window.normalizeNameKey(item.nama) === userKey && item.kelas === state.currentUserClass
-    ) || state.grades.find((item) => window.normalizeNameKey(item.nama) === userKey);
+    );
 
     const kkm = window.KKM_BY_CLASS[state.currentUserClass] || 75;
 
@@ -524,7 +721,7 @@
                 ${escapeHtml(state.currentUserName)} — Kelas ${escapeHtml(state.currentUserClass)}
               </h3>
               <p class="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                Nama dan kelas Anda sudah tervalidasi tanpa duplikat, namun rekap nilai Semester Ganjil 2026/2027 untuk entri ini belum tersedia di database. Silakan hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> atau cek tab <strong>Rekap Kelas</strong>.
+                Akses Anda terkunci khusus pada kelas <strong>${escapeHtml(state.currentUserClass)}</strong>, namun rekap nilai Semester Ganjil 2026/2027 untuk entri ini belum tersedia di database. Silakan hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> atau cek rekap kelas <strong>${escapeHtml(state.currentUserClass)}</strong>.
               </p>
             </div>
             <button type="button" id="go-rekap-btn" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-blue-700 hover:bg-blue-800 text-white shrink-0 transition">
@@ -536,7 +733,6 @@
       const goRekap = document.getElementById("go-rekap-btn");
       if (goRekap) {
         goRekap.addEventListener("click", () => {
-          dom.rekapClassFilter.value = state.currentUserClass;
           navigateTo("rekap-kelas");
           renderRekapKelas();
         });
@@ -598,20 +794,26 @@
             <strong class="text-slate-900 dark:text-white ml-1">${predicate}</strong>
           </div>
           <div class="text-xs text-slate-500 dark:text-slate-400">
-            Selisih terhadap KKM (${itemKkm}): <strong class="${finalScore - itemKkm >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}">${finalScore - itemKkm >= 0 ? `+${finalScore - itemKkm}` : finalScore - itemKkm} poin</strong>
+            Selisih terhadap KKM (${itemKkm}): <strong class="${
+              finalScore - itemKkm >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+            }">${finalScore - itemKkm >= 0 ? `+${finalScore - itemKkm}` : finalScore - itemKkm} poin</strong>
           </div>
         </div>
       </div>
     `;
   }
 
-  // =========================================================================
-  // RENDER REKAP KELAS
-  // =========================================================================
   function renderRekapKelas() {
     if (!dom.rekapTableBody || !dom.rekapStatsGrid) return;
 
-    const selectedClass = dom.rekapClassFilter ? dom.rekapClassFilter.value : "ALL";
+    syncRekapClassLock();
+
+    const locked = isLockedStudentSession();
+    const selectedClass = locked
+      ? state.currentUserClass
+      : dom.rekapClassFilter
+        ? dom.rekapClassFilter.value
+        : "ALL";
     const keyword = (dom.rekapSearchInput ? dom.rekapSearchInput.value : "").trim().toLowerCase();
 
     const filtered = state.grades.filter((item) => {
@@ -687,9 +889,6 @@
       .join("");
   }
 
-  // =========================================================================
-  // RENDER & AKSI KELOLA ADMIN
-  // =========================================================================
   function renderAdminTable() {
     if (!dom.adminTableBody) return;
 
@@ -751,7 +950,7 @@
         }).then((res) => {
           if (res.isConfirmed) {
             const updated = state.grades.filter((g) => g.id !== id);
-            persistGrades(updated, "Data nilai dihapus");
+            persistGrades(updated, "Data nilai dihapus", [target.kelas]);
           }
         });
       });
@@ -799,10 +998,18 @@
     }
 
     if (editId) {
+      const prevItem = state.grades.find((g) => g.id === editId);
       const updated = state.grades.map((g) =>
         g.id === editId ? { ...g, nama: validation.cleanName, kelas, formatif, pts, pas } : g
       );
-      persistGrades(updated, "Nilai siswa diperbarui");
+      const affectedClasses =
+        prevItem && prevItem.kelas !== kelas ? [prevItem.kelas, kelas] : [kelas];
+
+      if (state.firebaseReady && prevItem && prevItem.kelas !== kelas) {
+        getClassGradesRef(prevItem.kelas).child(editId).remove().catch(() => {});
+      }
+
+      persistGrades(updated, "Nilai siswa diperbarui", affectedClasses);
       resetAdminForm();
     } else {
       const newEntry = {
@@ -813,7 +1020,7 @@
         pts,
         pas,
       };
-      persistGrades([...state.grades, newEntry], "Siswa baru ditambahkan");
+      persistGrades([...state.grades, newEntry], "Siswa baru ditambahkan", [kelas]);
       resetAdminForm();
     }
   }
@@ -833,9 +1040,6 @@
       .replace(/'/g, "&#039;");
   }
 
-  // =========================================================================
-  // EVENT LISTENERS & INISIALISASI
-  // =========================================================================
   function bindEvents() {
     dom.roleBtnStudent.addEventListener("click", () => switchGatekeeperRole("student"));
     dom.roleBtnAdmin.addEventListener("click", () => switchGatekeeperRole("admin"));
@@ -889,7 +1093,7 @@
       }).then((res) => {
         if (res.isConfirmed) {
           resetAdminForm();
-          persistGrades([...window.INITIAL_STUDENT_GRADES], "Data contoh dipulihkan");
+          persistGrades([...window.INITIAL_STUDENT_GRADES], "Data contoh dipulihkan", AVAILABLE_CLASSES);
         }
       });
     });
@@ -898,8 +1102,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
     bindEvents();
-    initDataSync();
     navigateTo("beranda");
-    openGatekeeper();
+    initDataSync();
   });
 })();
