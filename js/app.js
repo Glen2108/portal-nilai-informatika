@@ -1060,6 +1060,55 @@
     const avgScore = calculateAverageScore(comp);
     const isPassed = avgScore >= itemKkm;
     const predicate = getGradePredicate(avgScore);
+    const diffToKkm = roundOneDecimal(avgScore - itemKkm);
+    const statusBadgeText = isPassed ? "🎉 TUNTAS KKM" : "💪 BELUM TUNTAS KKM";
+    const predicateEmoji = avgScore >= 90 ? "🌟" : isPassed ? "✨" : "📌";
+    const progressPct = Math.max(0, Math.min(100, Math.round(avgScore)));
+    const kkmMarkerPct = Math.max(0, Math.min(100, Math.round(itemKkm)));
+
+    const componentEntries = [
+      { key: "tugasKuis", label: "Tugas/Kuis", value: comp.tugasKuis },
+      { key: "catatan", label: "Catatan", value: comp.catatan },
+      { key: "tugasKelompok", label: "Tugas Kelompok", value: comp.tugasKelompok },
+      { key: "ujianPraktek", label: "Ujian Praktek", value: comp.ujianPraktek },
+      { key: "nilaiAkhirSemester", label: "Nilai Akhir Semester", value: comp.nilaiAkhirSemester },
+    ];
+
+    const valuesList = componentEntries.map((c) => c.value);
+    const maxVal = Math.max(...valuesList);
+    const minVal = Math.min(...valuesList);
+    const hasSpread = maxVal !== minVal;
+
+    const getComponentBadgeHtml = (val) => {
+      if (!hasSpread) return "";
+      if (val === maxVal) {
+        return `<span class="inline-block mt-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">🏆 Tertinggi</span>`;
+      }
+      if (val === minVal) {
+        return `<span class="inline-block mt-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">📈 Fokus</span>`;
+      }
+      return "";
+    };
+
+    const motivationalNote = isPassed
+      ? diffToKkm >= 10
+        ? "Capaian sangat memuaskan! Pertahankan konsistensi belajar dan praktik Informatika Anda."
+        : `Kerja bagus! Nilai Anda sudah melampaui KKM kelas ${escapeHtml(matched.kelas)}. Terus tingkatkan komponen yang masih di bawah skor tertinggi.`
+      : `Nilai Anda masih terpaut ${Math.abs(diffToKkm).toFixed(1)} poin dari KKM ${itemKkm}. Silakan hubungi guru mapel Glendy A. Taawoeda,S.Pd (WA: 085242917488) untuk arahan perbaikan.`;
+
+    const componentCardsHtml = componentEntries
+      .map(
+        (c) => `
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
+            <div>
+              <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">${c.label}</div>
+              <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${c.value}</div>
+            </div>
+            <div>${getComponentBadgeHtml(c.value)}</div>
+          </div>
+        `
+      )
+      .join("");
 
     dom.studentResultContainer.innerHTML = `
       <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
@@ -1078,50 +1127,56 @@
             <span class="px-4 py-2 rounded-2xl text-sm font-extrabold ${
               isPassed
                 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                : "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                : "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-200 dark:border-amber-800"
             }">
-              ${isPassed ? "TUNTAS KKM" : "BELUM TUNTAS KKM"}
+              ${statusBadgeText}
             </span>
           </div>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Tugas/Kuis</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.tugasKuis}</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Catatan</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.catatan}</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Tugas Kelompok</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.tugasKelompok}</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Ujian Praktek</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.ujianPraktek}</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Nilai Akhir Semester</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.nilaiAkhirSemester}</div>
-          </div>
-          <div class="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800">
-            <div class="text-xs font-bold uppercase text-blue-700 dark:text-blue-300">Rata-Rata Nilai</div>
-            <div class="text-3xl font-extrabold text-blue-800 dark:text-blue-300 mt-0.5">${avgScore.toFixed(1)}</div>
+          ${componentCardsHtml}
+          <div class="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 flex flex-col justify-between">
+            <div>
+              <div class="text-xs font-bold uppercase text-blue-700 dark:text-blue-300">Rata-Rata Nilai</div>
+              <div class="text-3xl font-extrabold text-blue-800 dark:text-blue-300 mt-0.5">${avgScore.toFixed(1)}</div>
+            </div>
+            <div class="mt-2">
+              <div class="flex items-center justify-between text-[10px] font-semibold text-blue-700/80 dark:text-blue-300/80 mb-1">
+                <span>KKM: ${itemKkm}</span>
+                <span>${progressPct}%</span>
+              </div>
+              <div class="relative h-2 rounded-full bg-blue-200/80 dark:bg-blue-900/70 overflow-visible">
+                <div
+                  class="h-2 rounded-full ${isPassed ? "bg-emerald-500" : "bg-amber-500"} transition-all"
+                  style="width: ${progressPct}%"
+                ></div>
+                <span
+                  title="Batas KKM ${itemKkm}"
+                  class="absolute -top-0.5 w-0.5 h-3 bg-slate-800 dark:bg-white/80"
+                  style="left: ${kkmMarkerPct}%"
+                ></span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
-          <div>
-            <span class="text-slate-500 dark:text-slate-400">Predikat Capaian:</span>
-            <strong class="text-slate-900 dark:text-white ml-1">${escapeHtml(predicate)}</strong>
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2 text-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span class="text-slate-500 dark:text-slate-400">Predikat Capaian:</span>
+              <strong class="text-slate-900 dark:text-white ml-1">${predicateEmoji} ${escapeHtml(predicate)}</strong>
+            </div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">
+              🎯 Selisih terhadap KKM (${itemKkm}):
+              <strong class="${diffToKkm >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-700 dark:text-amber-300"}">
+                ${diffToKkm >= 0 ? `+${diffToKkm.toFixed(1)}` : diffToKkm.toFixed(1)} poin
+              </strong>
+            </div>
           </div>
-          <div class="text-xs text-slate-500 dark:text-slate-400">
-            Selisih terhadap KKM (${itemKkm}): <strong class="${
-              avgScore - itemKkm >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-            }">${avgScore - itemKkm >= 0 ? `+${roundOneDecimal(avgScore - itemKkm).toFixed(1)}` : roundOneDecimal(avgScore - itemKkm).toFixed(1)} poin</strong>
-          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-300">
+            ${escapeHtml(motivationalNote)}
+          </p>
         </div>
       </div>
     `;
@@ -1193,6 +1248,10 @@
         const comp = normalizeGradeComponents(item);
         const rataRata = calculateAverageScore(comp);
         const lulus = rataRata >= kkm;
+        const statusLabel = lulus ? "🎉 Tuntas" : "💪 Belum Tuntas";
+        const statusClass = lulus
+          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          : "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200";
         return `
           <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
             <td class="py-3 px-4 font-medium text-slate-500 dark:text-slate-400">${idx + 1}</td>
@@ -1206,11 +1265,7 @@
             <td class="py-3 px-4 text-center font-extrabold text-slate-900 dark:text-white">${rataRata.toFixed(1)}</td>
             <td class="py-3 px-4 text-center font-semibold text-slate-600 dark:text-slate-300">${kkm}</td>
             <td class="py-3 px-4 text-center">
-              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
-                lulus
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                  : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-              }">${lulus ? "Tuntas" : "Belum Tuntas"}</span>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${statusClass}">${statusLabel}</span>
             </td>
           </tr>
         `;
