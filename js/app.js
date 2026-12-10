@@ -54,6 +54,8 @@
   const dom = {
     gatekeeperOverlay: document.getElementById("gatekeeper-overlay"),
     gatekeeperForm: document.getElementById("gatekeeper-form"),
+    gatekeeperDescription: document.getElementById("gatekeeper-description"),
+    studentFieldsWrapper: document.getElementById("student-fields-wrapper"),
     gatekeeperName: document.getElementById("gatekeeper-name"),
     gatekeeperClass: document.getElementById("gatekeeper-class"),
     gatekeeperPassword: document.getElementById("gatekeeper-password"),
@@ -68,6 +70,8 @@
     themeSun: document.getElementById("theme-icon-sun"),
     themeMoon: document.getElementById("theme-icon-moon"),
     reopenGatekeeperBtn: document.getElementById("reopen-gatekeeper-btn"),
+    quickLogoutBtn: document.getElementById("quick-logout-btn"),
+    mobileQuickLogoutBtn: document.getElementById("mobile-quick-logout-btn"),
     mobileReopenGatekeeperBtn: document.getElementById("mobile-reopen-gatekeeper-btn"),
     footerGatekeeperBtn: document.getElementById("footer-gatekeeper-btn"),
     mobileMenuBtn: document.getElementById("mobile-menu-btn"),
@@ -94,6 +98,46 @@
     adminTableBody: document.getElementById("admin-table-body"),
     resetDemoDataBtn: document.getElementById("reset-demo-data-btn"),
   };
+
+  function getRoleConfig(roleKey) {
+    const map = window.ROLE_ACCESS_CONFIG || {};
+    if (roleKey === "admin") {
+      return {
+        requireName: false,
+        requireClass: false,
+        requirePassword: true,
+        defaultDisplayName: "Glendy A. Taawoeda,S.Pd",
+        defaultClassScope: "Semua Kelas",
+        ...(map.admin || {}),
+      };
+    }
+    return {
+      requireName: true,
+      requireClass: true,
+      requirePassword: false,
+      defaultDisplayName: "Siswa",
+      ...(map.student || {}),
+    };
+  }
+
+  // =========================================================================
+  // LOGOUT CEPAT (KELUAR KE POPUP AWAL)
+  // =========================================================================
+  function performQuickLogout(showNotice = true) {
+    state.isVerified = false;
+    state.role = "student";
+    state.currentUserName = "";
+    state.currentUserClass = "";
+    updateAdminVisibility(false);
+    updateSessionUI();
+    resetAdminForm();
+    navigateTo("beranda");
+    renderAllViews();
+    openGatekeeper();
+    if (showNotice) {
+      notify.toast("info", "Sesi diakhiri. Silakan verifikasi ulang.");
+    }
+  }
 
   // =========================================================================
   // TEMA DARK / LIGHT MODE
@@ -175,7 +219,6 @@
   function initDataSync() {
     state.grades = loadLocalGrades();
 
-    // Load saved school logo locally first
     const savedLogo = localStorage.getItem(window.STORAGE_KEYS.LOGO);
     if (savedLogo) applyLogoImage(savedLogo);
 
@@ -208,7 +251,6 @@
             renderAllViews();
           }
         } else {
-          // Seed initial data once if empty in Firebase
           const seedObj = {};
           state.grades.forEach((item) => {
             seedObj[item.id] = item;
@@ -266,11 +308,12 @@
   }
 
   // =========================================================================
-  // POPUP AWAL (GATEKEEPER) & VALIDASI
+  // POPUP AWAL (GATEKEEPER) & VALIDASI BERBEDA UNTUK SISWA VS ADMIN GURU
   // =========================================================================
   function switchGatekeeperRole(nextRole) {
     state.role = nextRole;
     const isAdmin = nextRole === "admin";
+    const roleCfg = getRoleConfig(nextRole);
 
     dom.roleBtnStudent.className = isAdmin
       ? "role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -280,16 +323,28 @@
       ? "role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300 shadow-sm"
       : "role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white";
 
-    dom.adminPasswordWrapper.classList.toggle("hidden", !isAdmin);
+    dom.studentFieldsWrapper.classList.toggle("hidden", isAdmin || (!roleCfg.requireName && !roleCfg.requireClass));
+    dom.adminPasswordWrapper.classList.toggle("hidden", !isAdmin && !roleCfg.requirePassword);
+
+    if (dom.gatekeeperDescription) {
+      dom.gatekeeperDescription.innerHTML = isAdmin
+        ? "Masuk sebagai <strong class='text-amber-700 dark:text-amber-400'>Admin Guru</strong> cukup dengan mengisi <strong class='text-slate-900 dark:text-white'>Password</strong> saja (tanpa Nama Lengkap dan Pilihan Kelas)."
+        : "Masukkan <strong class='text-slate-900 dark:text-white'>Nama Lengkap</strong> dan <strong class='text-slate-900 dark:text-white'>Pilihan Kelas</strong> untuk melihat hasil nilai Semester Ganjil (Juli–November 2026).";
+    }
+
+    if (isAdmin) {
+      setTimeout(() => dom.gatekeeperPassword.focus(), 50);
+    } else {
+      setTimeout(() => dom.gatekeeperName.focus(), 50);
+    }
   }
 
   function openGatekeeper() {
     dom.gatekeeperOverlay.classList.remove("hidden");
-    dom.gatekeeperName.value = state.currentUserName || "";
-    dom.gatekeeperClass.value = state.currentUserClass || "";
+    dom.gatekeeperName.value = state.role === "student" ? state.currentUserName || "" : "";
+    dom.gatekeeperClass.value = state.role === "student" ? state.currentUserClass || "" : "";
     dom.gatekeeperPassword.value = "";
     switchGatekeeperRole(state.role || "student");
-    setTimeout(() => dom.gatekeeperName.focus(), 60);
   }
 
   function closeGatekeeper() {
@@ -298,12 +353,36 @@
 
   function handleGatekeeperSubmit(e) {
     e.preventDefault();
+    const roleCfg = getRoleConfig(state.role);
+
+    if (state.role === "admin") {
+      const password = dom.gatekeeperPassword.value;
+      if (!password) {
+        notify.error("Password Wajib Diisi", "Silakan masukkan password Admin Guru untuk melanjutkan.");
+        return;
+      }
+      if (password !== window.ADMIN_PASSWORD) {
+        notify.error("Password Admin Salah", "Password yang Anda masukkan tidak sesuai untuk akses Admin Guru.");
+        return;
+      }
+
+      state.currentUserName = roleCfg.defaultDisplayName || "Glendy A. Taawoeda,S.Pd";
+      state.currentUserClass = roleCfg.defaultClassScope || "Semua Kelas";
+      state.isVerified = true;
+      updateAdminVisibility(true);
+      updateSessionUI();
+      closeGatekeeper();
+      navigateTo("kelola-admin");
+      renderAllViews();
+      notify.success("Login Admin Berhasil", `Selamat datang, ${state.currentUserName} (Admin Informatika).`);
+      return;
+    }
+
     const rawName = dom.gatekeeperName.value;
     const selectedClass = dom.gatekeeperClass.value;
-    const password = dom.gatekeeperPassword.value;
 
     const validation = window.validateStudentNameInput(rawName, state.grades, {
-      allowExistingStudent: state.role === "student",
+      allowExistingStudent: true,
     });
 
     if (!validation.valid) {
@@ -316,34 +395,6 @@
       return;
     }
 
-    if (state.role === "admin") {
-      if (password !== window.ADMIN_PASSWORD) {
-        notify.error("Password Admin Salah", "Password yang Anda masukkan tidak sesuai untuk akses Admin Guru.");
-        return;
-      }
-
-      // Cegah duplikat nama baru pada mode admin jika mendaftarkan siswa baru dengan nama sama
-      if (validation.duplicateRecord) {
-        notify.error(
-          "Duplikat Nama Terdeteksi",
-          `Nama "${validation.cleanName}" sudah ada pada daftar nilai (${validation.duplicateRecord.nama} - ${validation.duplicateRecord.kelas}).`
-        );
-        return;
-      }
-
-      state.currentUserName = validation.cleanName;
-      state.currentUserClass = selectedClass;
-      state.isVerified = true;
-      updateAdminVisibility(true);
-      updateSessionUI();
-      closeGatekeeper();
-      navigateTo("kelola-admin");
-      renderAllViews();
-      notify.success("Login Admin Berhasil", `Selamat datang, ${state.currentUserName} (Admin Informatika).`);
-      return;
-    }
-
-    // Mode Siswa
     state.currentUserName = validation.cleanName;
     state.currentUserClass = selectedClass;
     state.isVerified = true;
@@ -366,8 +417,11 @@
       dom.sessionPill.textContent = "Menunggu verifikasi";
       return;
     }
-    const badgeText = state.role === "admin" ? "Admin" : "Siswa";
-    dom.sessionPill.textContent = `${badgeText}: ${state.currentUserName} (${state.currentUserClass})`;
+    if (state.role === "admin") {
+      dom.sessionPill.textContent = `Admin: ${state.currentUserName}`;
+      return;
+    }
+    dom.sessionPill.textContent = `Siswa: ${state.currentUserName} (${state.currentUserClass})`;
   }
 
   // =========================================================================
@@ -419,9 +473,35 @@
     if (!state.isVerified) {
       dom.studentResultContainer.innerHTML = `
         <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center">
-          <p class="text-slate-600 dark:text-slate-300 font-semibold">Silakan lengkapi Nama Lengkap dan Kelas pada popup awal untuk melihat hasil nilai.</p>
+          <p class="text-slate-600 dark:text-slate-300 font-semibold">Silakan lengkapi verifikasi pada popup awal untuk mengakses portal nilai.</p>
         </div>
       `;
+      return;
+    }
+
+    if (state.role === "admin") {
+      dom.studentResultContainer.innerHTML = `
+        <div class="rounded-3xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/60 p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+              Sesi Admin Guru Aktif
+            </span>
+            <h3 class="text-xl font-extrabold text-slate-900 dark:text-white mt-2">
+              ${escapeHtml(state.currentUserName)}
+            </h3>
+            <p class="text-sm text-slate-600 dark:text-slate-300 mt-1">
+              Anda masuk sebagai Admin Guru tanpa input nama/kelas siswa. Gunakan menu <strong>Kelola Nilai (Admin)</strong> untuk input/edit/hapus nilai atau <strong>Rekap Kelas</strong> untuk memantau seluruh kelas.
+            </p>
+          </div>
+          <button type="button" id="admin-jump-manage-btn" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-blue-700 hover:bg-blue-800 text-white shrink-0 transition">
+            Buka Kelola Nilai
+          </button>
+        </div>
+      `;
+      const jumpBtn = document.getElementById("admin-jump-manage-btn");
+      if (jumpBtn) {
+        jumpBtn.addEventListener("click", () => navigateTo("kelola-admin"));
+      }
       return;
     }
 
@@ -493,7 +573,6 @@
           </div>
         </div>
 
-        <!-- Komponen Nilai -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
             <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Formatif (40%)</div>
@@ -513,7 +592,6 @@
           </div>
         </div>
 
-        <!-- Predikat & Catatan -->
         <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
           <div>
             <span class="text-slate-500 dark:text-slate-400">Predikat Capaian:</span>
@@ -769,6 +847,15 @@
     });
 
     dom.reopenGatekeeperBtn.addEventListener("click", openGatekeeper);
+    if (dom.quickLogoutBtn) {
+      dom.quickLogoutBtn.addEventListener("click", () => performQuickLogout(true));
+    }
+    if (dom.mobileQuickLogoutBtn) {
+      dom.mobileQuickLogoutBtn.addEventListener("click", () => {
+        closeMobileDrawer();
+        performQuickLogout(true);
+      });
+    }
     dom.mobileReopenGatekeeperBtn.addEventListener("click", () => {
       closeMobileDrawer();
       openGatekeeper();

@@ -69,8 +69,8 @@
 
       <!-- Form Gatekeeper -->
       <form id="gatekeeper-form" class="p-6 space-y-4" novalidate>
-        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-          Masukkan <strong class="text-slate-900 dark:text-white">Nama Lengkap</strong> dan <strong class="text-slate-900 dark:text-white">Pilihan Kelas</strong> untuk melihat hasil nilai Semester Ganjil (Juli–November 2026), atau pilih mode <strong class="text-blue-700 dark:text-blue-400">Admin Guru</strong>.
+        <p id="gatekeeper-description" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          Masukkan <strong class="text-slate-900 dark:text-white">Nama Lengkap</strong> dan <strong class="text-slate-900 dark:text-white">Pilihan Kelas</strong> untuk melihat hasil nilai Semester Ganjil (Juli–November 2026).
         </p>
 
         <!-- Role Switcher -->
@@ -85,41 +85,45 @@
           </button>
         </div>
 
-        <!-- Nama Lengkap -->
-        <div>
-          <label for="gatekeeper-name" class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-            Nama Lengkap <span class="text-rose-500">*</span>
-          </label>
-          <input
-            type="text"
-            id="gatekeeper-name"
-            placeholder="Contoh: Gabriella Rondonuwu"
-            autocomplete="off"
-            class="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-300/80 dark:border-slate-600/80 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
-          />
-          <p id="gatekeeper-name-hint" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            Wajib diisi (hanya huruf, spasi, dan tanda baca nama; angka/simbol terlarang &amp; dicegah duplikat data baru).
-          </p>
+        <!-- Field Khusus Siswa: Nama Lengkap & Pilihan Kelas -->
+        <div id="student-fields-wrapper" class="space-y-4">
+          <div>
+            <label for="gatekeeper-name" class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+              Nama Lengkap <span class="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              id="gatekeeper-name"
+              placeholder="Contoh: Gabriella Rondonuwu"
+              autocomplete="off"
+              class="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-300/80 dark:border-slate-600/80 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+            />
+            <p id="gatekeeper-name-hint" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Wajib diisi (hanya huruf, spasi, dan tanda baca nama; angka/simbol terlarang &amp; dicegah duplikat data baru).
+            </p>
+          </div>
+
+          <div>
+            <label for="gatekeeper-class" class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+              Pilihan Kelas <span class="text-rose-500">*</span>
+            </label>
+            <select
+              id="gatekeeper-class"
+              class="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-300/80 dark:border-slate-600/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+            >
+              <option value="">-- Pilih Kelas --</option>
+              <option value="X-2">Kelas X-2 (KKM: 75)</option>
+              <option value="XI-2">Kelas XI-2 (KKM: 80)</option>
+              <option value="XII-5">Kelas XII-5 (KKM: 80)</option>
+            </select>
+          </div>
         </div>
 
-        <!-- Pilihan Kelas -->
-        <div>
-          <label for="gatekeeper-class" class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-            Pilihan Kelas <span class="text-rose-500">*</span>
-          </label>
-          <select
-            id="gatekeeper-class"
-            class="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-300/80 dark:border-slate-600/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
-          >
-            <option value="">-- Pilih Kelas --</option>
-            <option value="X-2">Kelas X-2 (KKM: 75)</option>
-            <option value="XI-2">Kelas XI-2 (KKM: 78)</option>
-            <option value="XII-5">Kelas XII-5 (KKM: 80)</option>
-          </select>
-        </div>
-
-        <!-- Password Admin (Muncul saat mode Admin Guru dipilih) -->
-        <div id="admin-password-wrapper" class="hidden space-y-1.5 pt-1">
+        <!-- Password Admin (Muncul saat mode Admin Guru dipilih, tanpa nama & kelas) -->
+        <div id="admin-password-wrapper" class="hidden space-y-2 pt-1">
+          <div class="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
+            Mode <strong>Admin Guru</strong> cukup memasukkan <strong>Password</strong> saja tanpa mengisi Nama Lengkap maupun Pilihan Kelas.
+          </div>
           <label for="gatekeeper-password" class="block text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
             Password Admin Guru <span class="text-rose-500">*</span>
           </label>
@@ -157,7 +161,7 @@
           <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
           Mode Lokal
         </span>
-        <span id="active-session-pill" class="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 truncate max-w-[240px]">
+        <span id="active-session-pill" class="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 truncate max-w-[260px]">
           Belum masuk
         </span>
       </div>
@@ -178,7 +182,7 @@
         </button>
       </nav>
 
-      <!-- Right Actions: Theme Toggle, Ganti Pengguna, Mobile Hamburger -->
+      <!-- Right Actions: Theme Toggle, Ganti Pengguna, Logout Cepat, Mobile Hamburger -->
       <div class="flex items-center gap-2">
         <button
           type="button"
@@ -196,6 +200,18 @@
           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
         >
           Ganti Pengguna
+        </button>
+
+        <button
+          type="button"
+          id="quick-logout-btn"
+          title="Keluar & kembali ke popup awal"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/70 transition"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h5a2 2 0 012 2v1" />
+          </svg>
+          <span>Keluar</span>
         </button>
 
         <button
@@ -241,6 +257,9 @@
     <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
       <button type="button" id="mobile-reopen-gatekeeper-btn" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition">
         Ganti Nama / Kelas / Admin
+      </button>
+      <button type="button" id="mobile-quick-logout-btn" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition">
+        Keluar Sesi
       </button>
     </div>
   </aside>
@@ -312,7 +331,7 @@
             </div>
             <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
               <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">XI-2</div>
-              <div class="text-base font-extrabold text-blue-700 dark:text-blue-400">78</div>
+              <div class="text-base font-extrabold text-blue-700 dark:text-blue-400">80</div>
             </div>
             <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700">
               <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">XII-5</div>
@@ -348,7 +367,7 @@
             <select id="rekap-class-filter" class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600">
               <option value="ALL">Semua Kelas</option>
               <option value="X-2">Kelas X-2 (KKM 75)</option>
-              <option value="XI-2">Kelas XI-2 (KKM 78)</option>
+              <option value="XI-2">Kelas XI-2 (KKM 80)</option>
               <option value="XII-5">Kelas XII-5 (KKM 80)</option>
             </select>
             <input
@@ -403,7 +422,7 @@
           </div>
           <div class="p-5 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20">
             <div class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Kelas XI-2</div>
-            <div class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">KKM 78</div>
+            <div class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">KKM 80</div>
             <p class="text-xs text-slate-600 dark:text-slate-300 mt-2">
               Fokus algoritma &amp; pemrograman terstruktur, strategi algoritmik, pengembangan perangkat lunak, dan dampak sosial TI.
             </p>

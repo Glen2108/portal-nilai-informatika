@@ -6,13 +6,13 @@
 // ============================================================================
 
 window.FIREBASE_CONFIG = {
-  apiKey: "AIzaSyDUQSLLFHA-QPVVPaivmRSJLObyVs40cA4",
-  authDomain: "portal-nilai-informatika.firebaseapp.com",
+  apiKey: "ISI_API_KEY_ANDA",
+  authDomain: "portal-nilai-sman4-manado.firebaseapp.com",
   databaseURL: "https://portal-nilai-sman4-manado-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "portal-nilai-informatika",
-  storageBucket: "portal-nilai-informatika.firebasestorage.app",
-  messagingSenderId: "246848750456",
-  appId: "1:246848750456:web:142a70724e0c25c2fdfe8d"
+  projectId: "portal-nilai-sman4-manado",
+  storageBucket: "portal-nilai-sman4-manado.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:000000000000000000"
 };
 
 window.FIREBASE_DB_PATH = "sman4_manado/informatika_2026_2027_ganjil/nilai_siswa";
