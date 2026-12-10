@@ -20,6 +20,10 @@
     auth: null,
     dbRef: null,
     logoRef: null,
+    adminPage: 1,
+    adminPageSize: 10,
+    adminClassFilter: "ALL",
+    adminSearchQuery: "",
   };
 
   let authInitResolved = false;
@@ -133,7 +137,11 @@
     ),
     adminSaveBtn: pickElement("admin-save-btn"),
     adminCancelEditBtn: pickElement("admin-cancel-edit-btn"),
+    adminSearchInput: pickElement("admin-search-input"),
+    adminClassFilter: pickElement("admin-class-filter"),
+    adminPageSizeSelect: pickElement("admin-page-size"),
     adminTableBody: pickElement("admin-table-body"),
+    adminPaginationContainer: pickElement("admin-pagination"),
     resetDemoDataBtn: pickElement("reset-demo-data-btn"),
   };
 
@@ -1273,23 +1281,231 @@
       .join("");
   }
 
+  function ensureAdminControls() {
+    if (!dom.adminTableBody) return;
+    const tableEl = dom.adminTableBody.closest("table");
+    const wrapperEl = tableEl ? tableEl.parentElement : null;
+    if (!wrapperEl || !wrapperEl.parentElement) return;
+    const hostEl = wrapperEl.parentElement;
+
+    if (!dom.adminSearchInput || !dom.adminClassFilter || !dom.adminPageSizeSelect) {
+      let toolbar = document.getElementById("admin-table-toolbar");
+      if (!toolbar) {
+        toolbar = document.createElement("div");
+        toolbar.id = "admin-table-toolbar";
+        toolbar.className =
+          "mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        toolbar.innerHTML = `
+          <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <input
+              type="text"
+              id="admin-search-input"
+              placeholder="Cari nama siswa di tabel admin..."
+              class="w-full sm:max-w-xs px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <select
+              id="admin-class-filter"
+              class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="ALL">Semua Kelas</option>
+              <option value="X-2">Kelas X-2</option>
+              <option value="XI-2">Kelas XI-2</option>
+              <option value="XII-5">Kelas XII-5</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label for="admin-page-size">Baris:</label>
+            <select
+              id="admin-page-size"
+              class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="10" selected>10 / hal</option>
+              <option value="20">20 / hal</option>
+              <option value="50">50 / hal</option>
+            </select>
+          </div>
+        `;
+        hostEl.insertBefore(toolbar, wrapperEl);
+      }
+
+      if (!dom.adminSearchInput) dom.adminSearchInput = document.getElementById("admin-search-input");
+      if (!dom.adminClassFilter) dom.adminClassFilter = document.getElementById("admin-class-filter");
+      if (!dom.adminPageSizeSelect) dom.adminPageSizeSelect = document.getElementById("admin-page-size");
+    }
+
+    if (!dom.adminPaginationContainer) {
+      let pager = document.getElementById("admin-pagination");
+      if (!pager) {
+        pager = document.createElement("div");
+        pager.id = "admin-pagination";
+        pager.className =
+          "mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs";
+        if (wrapperEl.nextSibling) {
+          hostEl.insertBefore(pager, wrapperEl.nextSibling);
+        } else {
+          hostEl.appendChild(pager);
+        }
+      }
+      dom.adminPaginationContainer = pager;
+    }
+  }
+
+  function getAdminPageNumbers(currentPage, totalPages) {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+    return Array.from(pages)
+      .filter((p) => p >= 1 && p <= totalPages)
+      .sort((a, b) => a - b);
+  }
+
+  function renderAdminPagination(totalItems, pageSize, currentPage, totalPages, startIdx, endIdx) {
+    if (!dom.adminPaginationContainer) return;
+
+    if (totalItems === 0) {
+      dom.adminPaginationContainer.innerHTML = `
+        <span class="text-slate-500 dark:text-slate-400 font-medium">Menampilkan 0 data</span>
+        <div></div>
+      `;
+      return;
+    }
+
+    const pageNumbers = getAdminPageNumbers(currentPage, totalPages);
+    const buttonsHtml = [];
+    let prevNum = 0;
+
+    pageNumbers.forEach((num) => {
+      if (prevNum && num - prevNum > 1) {
+        buttonsHtml.push(
+          `<span class="px-2 py-1 text-slate-400 dark:text-slate-500 font-bold">…</span>`
+        );
+      }
+      const isActive = num === currentPage;
+      buttonsHtml.push(`
+        <button
+          type="button"
+          data-admin-page="${num}"
+          class="admin-page-btn min-w-[2rem] px-2.5 py-1.5 rounded-xl font-bold transition ${
+            isActive
+              ? "bg-blue-700 text-white shadow-sm"
+              : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700"
+          }"
+        >
+          ${num}
+        </button>
+      `);
+      prevNum = num;
+    });
+
+    dom.adminPaginationContainer.innerHTML = `
+      <div class="text-slate-600 dark:text-slate-300 font-medium">
+        Menampilkan <strong class="text-slate-900 dark:text-white">${startIdx + 1}–${endIdx}</strong> dari <strong class="text-slate-900 dark:text-white">${totalItems}</strong> siswa (Hal. ${currentPage}/${totalPages})
+      </div>
+      <div class="flex items-center flex-wrap gap-1.5">
+        <button
+          type="button"
+          data-admin-page="${Math.max(1, currentPage - 1)}"
+          ${currentPage <= 1 ? "disabled" : ""}
+          class="admin-page-btn px-3 py-1.5 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition"
+        >
+          Sebelumnya
+        </button>
+        ${buttonsHtml.join("")}
+        <button
+          type="button"
+          data-admin-page="${Math.min(totalPages, currentPage + 1)}"
+          ${currentPage >= totalPages ? "disabled" : ""}
+          class="admin-page-btn px-3 py-1.5 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition"
+        >
+          Berikutnya
+        </button>
+      </div>
+    `;
+
+    dom.adminPaginationContainer.querySelectorAll(".admin-page-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextPage = Number(btn.dataset.adminPage || 1);
+        if (Number.isFinite(nextPage) && nextPage >= 1 && nextPage <= totalPages && nextPage !== state.adminPage) {
+          state.adminPage = nextPage;
+          renderAdminTable();
+        }
+      });
+    });
+  }
+
   function renderAdminTable() {
     if (!dom.adminTableBody) return;
+    ensureAdminControls();
 
-    dom.adminTableBody.innerHTML = state.grades
+    const selectedClass = dom.adminClassFilter ? dom.adminClassFilter.value : state.adminClassFilter || "ALL";
+    const keyword = (dom.adminSearchInput ? dom.adminSearchInput.value : state.adminSearchQuery || "")
+      .trim()
+      .toLowerCase();
+    const pageSize = Math.max(1, Number(dom.adminPageSizeSelect ? dom.adminPageSizeSelect.value : state.adminPageSize) || 10);
+
+    state.adminClassFilter = selectedClass;
+    state.adminSearchQuery = keyword;
+    state.adminPageSize = pageSize;
+
+    const filtered = state.grades.filter((item) => {
+      const matchClass = selectedClass === "ALL" || item.kelas === selectedClass;
+      const matchName = !keyword || String(item.nama || "").toLowerCase().includes(keyword);
+      return matchClass && matchName;
+    });
+
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    if (state.adminPage > totalPages) {
+      state.adminPage = totalPages;
+    }
+    if (state.adminPage < 1) {
+      state.adminPage = 1;
+    }
+
+    const startIdx = (state.adminPage - 1) * pageSize;
+    const endIdx = Math.min(totalItems, startIdx + pageSize);
+    const pagedItems = filtered.slice(startIdx, endIdx);
+
+    if (pagedItems.length === 0) {
+      dom.adminTableBody.innerHTML = `
+        <tr>
+          <td colspan="9" class="py-8 px-4 text-center text-slate-500 dark:text-slate-400">
+            Tidak ada data siswa yang cocok dengan filter atau pencarian.
+          </td>
+        </tr>
+      `;
+      renderAdminPagination(0, pageSize, 1, 1, 0, 0);
+      return;
+    }
+
+    dom.adminTableBody.innerHTML = pagedItems
       .map((item) => {
         const comp = normalizeGradeComponents(item);
         const rataRata = calculateAverageScore(comp);
+        const kkm = (window.KKM_BY_CLASS && window.KKM_BY_CLASS[item.kelas]) || 75;
+        const lulus = rataRata >= kkm;
         return `
-          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
             <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(item.nama)}</td>
-            <td class="py-3 px-4">${escapeHtml(item.kelas)}</td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                ${escapeHtml(item.kelas)}
+              </span>
+            </td>
             <td class="py-3 px-4 text-center">${comp.tugasKuis}</td>
             <td class="py-3 px-4 text-center">${comp.catatan}</td>
             <td class="py-3 px-4 text-center">${comp.tugasKelompok}</td>
             <td class="py-3 px-4 text-center">${comp.ujianPraktek}</td>
             <td class="py-3 px-4 text-center">${comp.nilaiAkhirSemester}</td>
-            <td class="py-3 px-4 text-center font-extrabold text-blue-700 dark:text-blue-400">${rataRata.toFixed(1)}</td>
+            <td class="py-3 px-4 text-center">
+              <div class="font-extrabold text-blue-700 dark:text-blue-400">${rataRata.toFixed(1)}</div>
+              <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                lulus
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                  : "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200"
+              }">${lulus ? "🎉 Tuntas" : "💪 Belum Tuntas"}</span>
+            </td>
             <td class="py-3 px-4 text-center space-x-2">
               <button type="button" data-edit-id="${escapeHtml(item.id)}" class="admin-edit-btn px-3 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
                 Edit
@@ -1302,6 +1518,8 @@
         `;
       })
       .join("");
+
+    renderAdminPagination(totalItems, pageSize, state.adminPage, totalPages, startIdx, endIdx);
 
     dom.adminTableBody.querySelectorAll(".admin-edit-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1558,6 +1776,26 @@
       inputEl.addEventListener("input", updateAdminAutoAveragePreview);
       inputEl.addEventListener("change", updateAdminAutoAveragePreview);
     });
+
+    ensureAdminControls();
+    if (dom.adminSearchInput) {
+      dom.adminSearchInput.addEventListener("input", () => {
+        state.adminPage = 1;
+        renderAdminTable();
+      });
+    }
+    if (dom.adminClassFilter) {
+      dom.adminClassFilter.addEventListener("change", () => {
+        state.adminPage = 1;
+        renderAdminTable();
+      });
+    }
+    if (dom.adminPageSizeSelect) {
+      dom.adminPageSizeSelect.addEventListener("change", () => {
+        state.adminPage = 1;
+        renderAdminTable();
+      });
+    }
 
     dom.adminForm.addEventListener("submit", handleAdminFormSubmit);
     dom.adminCancelEditBtn.addEventListener("click", () => resetAdminForm(true));
