@@ -617,31 +617,61 @@
     reader.readAsDataURL(file);
   }
 
+  function isStudentSessionLocked() {
+    return (
+      state.role === "student" &&
+      state.isVerified &&
+      Boolean(state.currentUserName) &&
+      Boolean(state.currentUserClass)
+    );
+  }
+
+  function syncStudentGatekeeperLock() {
+    const locked = isStudentSessionLocked();
+    if (dom.gatekeeperName) {
+      dom.gatekeeperName.readOnly = locked;
+      dom.gatekeeperName.classList.toggle("opacity-75", locked);
+      dom.gatekeeperName.classList.toggle("cursor-not-allowed", locked);
+      dom.gatekeeperName.classList.toggle("bg-slate-100", locked);
+    }
+    if (dom.gatekeeperClass) {
+      dom.gatekeeperClass.disabled = locked;
+      dom.gatekeeperClass.classList.toggle("opacity-75", locked);
+      dom.gatekeeperClass.classList.toggle("cursor-not-allowed", locked);
+    }
+    if (locked) {
+      hideStudentNameSuggestions();
+    }
+  }
+
   function findMatchedRegisteredStudent(rawName, preferredClass = "") {
     const cleanKey = window.normalizeNameKey(rawName);
-    if (!cleanKey) return null;
-
-    const exactMatch = state.grades.find((item) => window.normalizeNameKey(item.nama) === cleanKey);
-    if (exactMatch) return exactMatch;
-
     const rawTrimmedLower = String(rawName || "").trim().toLowerCase().replace(/\s+/g, " ");
-    if (!rawTrimmedLower) return null;
+    if (!cleanKey && !rawTrimmedLower) return null;
 
     const directMatches = state.grades.filter((item) => {
+      if (!item || !item.nama) return false;
       const itemLower = String(item.nama || "").trim().toLowerCase().replace(/\s+/g, " ");
-      return itemLower === rawTrimmedLower || window.normalizeNameKey(item.nama) === cleanKey;
+      const itemKey = window.normalizeNameKey(item.nama);
+      return (
+        (cleanKey && itemKey === cleanKey) ||
+        (rawTrimmedLower && itemLower === rawTrimmedLower)
+      );
     });
 
     if (preferredClass) {
-      const inClass = directMatches.find((item) => item.kelas === preferredClass);
-      if (inClass) return inClass;
+      return directMatches.find((item) => item.kelas === preferredClass) || null;
     }
 
     return directMatches[0] || null;
   }
 
   function autoSelectClassFromName(rawName) {
-    if (!dom.gatekeeperClass) return null;
+    if (!dom.gatekeeperClass || isStudentSessionLocked()) return null;
+    const chosenClass = dom.gatekeeperClass.value;
+    if (chosenClass) {
+      return findMatchedRegisteredStudent(rawName, chosenClass);
+    }
     const matched = findMatchedRegisteredStudent(rawName);
     if (matched && matched.kelas) {
       dom.gatekeeperClass.value = matched.kelas;
@@ -657,7 +687,12 @@
 
   function renderStudentNameSuggestions(rawQuery = "") {
     if (!dom.studentNameSuggestions || state.role !== "student") return;
+    if (isStudentSessionLocked()) {
+      hideStudentNameSuggestions();
+      return;
+    }
 
+    const selectedClass = dom.gatekeeperClass ? String(dom.gatekeeperClass.value || "").trim() : "";
     const queryText = String(rawQuery || "").trim().toLowerCase().replace(/\s+/g, " ");
     const queryKey = window.normalizeNameKey(rawQuery);
 
@@ -666,6 +701,7 @@
 
     state.grades.forEach((item) => {
       if (!item || !item.nama) return;
+      if (selectedClass && item.kelas !== selectedClass) return;
       const key = `${window.normalizeNameKey(item.nama)}::${item.kelas || ""}`;
       if (seenKeys.has(key)) return;
       seenKeys.add(key);
@@ -685,9 +721,12 @@
       .slice(0, 6);
 
     if (matches.length === 0) {
+      const emptyMsg = selectedClass
+        ? `Nama tidak ditemukan di kelas <strong>${escapeHtml(selectedClass)}</strong>. Pastikan kelas sesuai atau hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> (WA: 085242917488).`
+        : `Nama tidak ditemukan pada data admin. Hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> (WA: 085242917488).`;
       dom.studentNameSuggestions.innerHTML = `
         <div class="px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30">
-          Nama tidak ditemukan pada data admin. Hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> (WA: 085242917488).
+          ${emptyMsg}
         </div>
       `;
       dom.studentNameSuggestions.classList.remove("hidden");
@@ -749,15 +788,20 @@
       hideStudentNameSuggestions();
     }
 
+    syncStudentGatekeeperLock();
+    const studentLocked = !isAdmin && isStudentSessionLocked();
+
     if (dom.gatekeeperDescription) {
       dom.gatekeeperDescription.innerHTML = isAdmin
         ? "Masuk sebagai <strong class='text-amber-700 dark:text-amber-400'>Admin Guru</strong> cukup dengan mengisi <strong class='text-slate-900 dark:text-white'>Password</strong> saja (tanpa Nama Lengkap dan Pilihan Kelas)."
-        : "Ketik atau pilih <strong class='text-slate-900 dark:text-white'>Nama Lengkap</strong> yang sudah diinput admin agar <strong class='text-slate-900 dark:text-white'>Pilihan Kelas</strong> terisi otomatis, lalu klik masuk.";
+        : studentLocked
+          ? `Sesi siswa terkunci pada <strong class='text-slate-900 dark:text-white'>${escapeHtml(state.currentUserName)} (${escapeHtml(state.currentUserClass)})</strong>. Anda tidak dapat mengakses nama atau kelas lain; gunakan tombol <strong>Keluar / Ganti Sesi</strong> jika ingin berganti akun.`
+          : "Ketik atau pilih <strong class='text-slate-900 dark:text-white'>Nama Lengkap</strong> yang sudah diinput admin agar <strong class='text-slate-900 dark:text-white'>Pilihan Kelas</strong> terisi otomatis, lalu klik masuk.";
     }
 
     if (isAdmin) {
       setTimeout(() => dom.gatekeeperPassword.focus(), 50);
-    } else {
+    } else if (!studentLocked) {
       setTimeout(() => {
         dom.gatekeeperName.focus();
         renderStudentNameSuggestions(dom.gatekeeperName.value);
@@ -767,8 +811,9 @@
 
   function openGatekeeper() {
     dom.gatekeeperOverlay.classList.remove("hidden");
-    dom.gatekeeperName.value = state.role === "student" ? state.currentUserName || "" : "";
-    dom.gatekeeperClass.value = state.role === "student" ? state.currentUserClass || "" : "";
+    const isActiveStudent = state.role === "student" && state.isVerified && Boolean(state.currentUserName);
+    dom.gatekeeperName.value = isActiveStudent ? state.currentUserName : "";
+    dom.gatekeeperClass.value = isActiveStudent ? state.currentUserClass : "";
     dom.gatekeeperPassword.value = "";
     switchGatekeeperRole(state.role || "student");
   }
@@ -861,14 +906,18 @@
       return;
     }
 
-    const rawName = dom.gatekeeperName.value;
-    const matchedStudent = findMatchedRegisteredStudent(rawName);
-    const selectedClass =
-      dom.gatekeeperClass.value || (matchedStudent && matchedStudent.kelas) || "";
-
-    if (matchedStudent && matchedStudent.kelas && dom.gatekeeperClass && !dom.gatekeeperClass.value) {
-      dom.gatekeeperClass.value = matchedStudent.kelas;
+    if (isStudentSessionLocked()) {
+      dom.gatekeeperName.value = state.currentUserName;
+      dom.gatekeeperClass.value = state.currentUserClass;
+      closeGatekeeper();
+      navigateTo("beranda");
+      renderAllViews();
+      notify.toast("info", `Sesi aktif terkunci untuk ${state.currentUserName} (${state.currentUserClass}).`);
+      return;
     }
+
+    const rawName = dom.gatekeeperName.value;
+    const selectedClass = dom.gatekeeperClass ? dom.gatekeeperClass.value : "";
 
     const validation = window.validateStudentNameInput(rawName, state.grades, {
       allowExistingStudent: true,
@@ -879,26 +928,34 @@
       return;
     }
 
-    const registeredEntry =
-      matchedStudent &&
-      (!selectedClass || matchedStudent.kelas === selectedClass)
-        ? matchedStudent
-        : null;
+    const matchedInSelectedClass = selectedClass
+      ? findMatchedRegisteredStudent(rawName, selectedClass)
+      : null;
+    const matchedAnyClass = findMatchedRegisteredStudent(rawName);
 
-    if (!registeredEntry) {
-      notify.error(
-        "Nama Belum Terdaftar",
-        `Nama "${validation.cleanName}" belum diinput oleh admin. Silakan hubungi admin/guru mapel Informatika (Glendy A. Taawoeda,S.Pd — WA: 085242917488).`
-      );
-      return;
+    if (!selectedClass && matchedAnyClass && matchedAnyClass.kelas && dom.gatekeeperClass) {
+      dom.gatekeeperClass.value = matchedAnyClass.kelas;
     }
 
-    const finalClass = registeredEntry.kelas || selectedClass;
-    if (!finalClass || !window.KKM_BY_CLASS[finalClass]) {
+    const effectiveClass = selectedClass || (matchedAnyClass && matchedAnyClass.kelas) || "";
+    if (!effectiveClass || !window.KKM_BY_CLASS[effectiveClass]) {
       notify.error("Kelas Belum Dipilih", "Silakan pilih kelas X-2, XI-2, atau XII-5.");
       return;
     }
 
+    const registeredEntry =
+      matchedInSelectedClass ||
+      (matchedAnyClass && matchedAnyClass.kelas === effectiveClass ? matchedAnyClass : null);
+
+    if (!registeredEntry) {
+      const detailMsg = matchedAnyClass
+        ? `Nama "${validation.cleanName}" tidak terdaftar di kelas ${effectiveClass}. Siswa hanya dapat mengakses nama dan kelas miliknya sendiri.`
+        : `Nama "${validation.cleanName}" belum diinput oleh admin untuk kelas ${effectiveClass}. Silakan hubungi admin/guru mapel Informatika (Glendy A. Taawoeda,S.Pd — WA: 085242917488).`;
+      notify.error("Akses Ditolak", detailMsg);
+      return;
+    }
+
+    const finalClass = registeredEntry.kelas;
     state.currentUserName = registeredEntry.nama || validation.cleanName;
     state.currentUserClass = finalClass;
     state.isVerified = true;
@@ -1759,6 +1816,23 @@
     document.querySelectorAll("[data-nav]").forEach((el) => {
       el.addEventListener("click", () => navigateTo(el.dataset.nav));
     });
+
+    if (dom.gatekeeperClass) {
+      dom.gatekeeperClass.addEventListener("change", () => {
+        if (state.role === "student" && !isStudentSessionLocked()) {
+          if (dom.gatekeeperName && dom.gatekeeperName.value.trim()) {
+            const exactInClass = findMatchedRegisteredStudent(
+              dom.gatekeeperName.value,
+              dom.gatekeeperClass.value
+            );
+            if (!exactInClass) {
+              dom.gatekeeperName.value = "";
+            }
+          }
+          renderStudentNameSuggestions(dom.gatekeeperName ? dom.gatekeeperName.value : "");
+        }
+      });
+    }
 
     dom.logoUploadInput.addEventListener("change", handleLogoUpload);
     dom.rekapClassFilter.addEventListener("change", renderRekapKelas);
