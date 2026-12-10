@@ -11,9 +11,6 @@ window.KKM_BY_CLASS = {
 
 window.ADMIN_PASSWORD = "Glendy2108";
 
-// Konfigurasi pembeda alur masuk antara Akses Siswa dan Akses Admin Guru:
-// - Siswa: wajib mengisi Nama Lengkap dan Pilihan Kelas.
-// - Admin Guru: cukup mengisi Password saja (tidak wajib mengisi Nama Lengkap maupun Pilihan Kelas).
 window.ROLE_ACCESS_CONFIG = {
   student: {
     label: "Akses Siswa",
@@ -38,32 +35,167 @@ window.STORAGE_KEYS = {
   THEME: "sman4_inf_2026_1_theme_v1",
 };
 
+window.calculateFinalScore = function calculateFinalScore(
+  tugasKuis = 0,
+  catatan = 0,
+  tugasKelompok = 0,
+  ujianPraktek = 0,
+  nilaiAkhirSemester = 0
+) {
+  const nums = [
+    tugasKuis,
+    catatan,
+    tugasKelompok,
+    ujianPraktek,
+    nilaiAkhirSemester,
+  ].map((v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  });
+
+  const avg = nums.reduce((acc, val) => acc + val, 0) / 5;
+  return Math.round(avg * 10) / 10;
+};
+
 window.INITIAL_STUDENT_GRADES = [
   // Kelas X-2 (KKM 75)
-  { id: "x2-01", nama: "Gabriella Rondonuwu", kelas: "X-2", formatif: 86, pts: 82, pas: 88 },
-  { id: "x2-02", nama: "Kevin Mangundap", kelas: "X-2", formatif: 74, pts: 70, pas: 72 },
-  { id: "x2-03", nama: "Natasha Lumowa", kelas: "X-2", formatif: 90, pts: 87, pas: 91 },
-  { id: "x2-04", nama: "Rafael Sumampouw", kelas: "X-2", formatif: 78, pts: 76, pas: 80 },
+  {
+    id: "x2-01",
+    nama: "Gabriella Rondonuwu",
+    kelas: "X-2",
+    tugasKuis: 86,
+    catatan: 84,
+    tugasKelompok: 85,
+    ujianPraktek: 82,
+    nilaiAkhirSemester: 88,
+    rataRata: 85.0,
+  },
+  {
+    id: "x2-02",
+    nama: "Kevin Mangundap",
+    kelas: "X-2",
+    tugasKuis: 74,
+    catatan: 72,
+    tugasKelompok: 70,
+    ujianPraktek: 73,
+    nilaiAkhirSemester: 71,
+    rataRata: 72.0,
+  },
+  {
+    id: "x2-03",
+    nama: "Natasha Lumowa",
+    kelas: "X-2",
+    tugasKuis: 90,
+    catatan: 88,
+    tugasKelompok: 87,
+    ujianPraktek: 91,
+    nilaiAkhirSemester: 89,
+    rataRata: 89.0,
+  },
+  {
+    id: "x2-04",
+    nama: "Rafael Sumampouw",
+    kelas: "X-2",
+    tugasKuis: 78,
+    catatan: 80,
+    tugasKelompok: 76,
+    ujianPraktek: 79,
+    nilaiAkhirSemester: 77,
+    rataRata: 78.0,
+  },
 
   // Kelas XI-2 (KKM 80)
-  { id: "xi2-01", nama: "Christania Palit", kelas: "XI-2", formatif: 88, pts: 85, pas: 86 },
-  { id: "xi2-02", nama: "Jeremy Tambajong", kelas: "XI-2", formatif: 79, pts: 78, pas: 80 },
-  { id: "xi2-03", nama: "Angeline Worang", kelas: "XI-2", formatif: 92, pts: 89, pas: 94 },
-  { id: "xi2-04", nama: "Bryan Kalangi", kelas: "XI-2", formatif: 81, pts: 80, pas: 82 },
+  {
+    id: "xi2-01",
+    nama: "Christania Palit",
+    kelas: "XI-2",
+    tugasKuis: 88,
+    catatan: 85,
+    tugasKelompok: 86,
+    ujianPraktek: 87,
+    nilaiAkhirSemester: 89,
+    rataRata: 87.0,
+  },
+  {
+    id: "xi2-02",
+    nama: "Jeremy Tambajong",
+    kelas: "XI-2",
+    tugasKuis: 79,
+    catatan: 81,
+    tugasKelompok: 78,
+    ujianPraktek: 80,
+    nilaiAkhirSemester: 77,
+    rataRata: 79.0,
+  },
+  {
+    id: "xi2-03",
+    nama: "Angeline Worang",
+    kelas: "XI-2",
+    tugasKuis: 92,
+    catatan: 90,
+    tugasKelompok: 89,
+    ujianPraktek: 91,
+    nilaiAkhirSemester: 93,
+    rataRata: 91.0,
+  },
+  {
+    id: "xi2-04",
+    nama: "Bryan Kalangi",
+    kelas: "XI-2",
+    tugasKuis: 81,
+    catatan: 82,
+    tugasKelompok: 80,
+    ujianPraktek: 83,
+    nilaiAkhirSemester: 79,
+    rataRata: 81.0,
+  },
 
   // Kelas XII-5 (KKM 80)
-  { id: "xii5-01", nama: "Samuel Mamahit", kelas: "XII-5", formatif: 89, pts: 86, pas: 90 },
-  { id: "xii5-02", nama: "Clarissa Tumbelaka", kelas: "XII-5", formatif: 78, pts: 77, pas: 79 },
-  { id: "xii5-03", nama: "Timothy Sondakh", kelas: "XII-5", formatif: 93, pts: 91, pas: 95 },
-  { id: "xii5-04", nama: "Vania Rorimpandey", kelas: "XII-5", formatif: 84, pts: 82, pas: 85 },
+  {
+    id: "xii5-01",
+    nama: "Samuel Mamahit",
+    kelas: "XII-5",
+    tugasKuis: 89,
+    catatan: 87,
+    tugasKelompok: 86,
+    ujianPraktek: 88,
+    nilaiAkhirSemester: 90,
+    rataRata: 88.0,
+  },
+  {
+    id: "xii5-02",
+    nama: "Clarissa Tumbelaka",
+    kelas: "XII-5",
+    tugasKuis: 78,
+    catatan: 80,
+    tugasKelompok: 77,
+    ujianPraktek: 79,
+    nilaiAkhirSemester: 76,
+    rataRata: 78.0,
+  },
+  {
+    id: "xii5-03",
+    nama: "Timothy Sondakh",
+    kelas: "XII-5",
+    tugasKuis: 93,
+    catatan: 92,
+    tugasKelompok: 91,
+    ujianPraktek: 94,
+    nilaiAkhirSemester: 91,
+    rataRata: 92.2,
+  },
+  {
+    id: "xii5-04",
+    nama: "Vania Rorimpandey",
+    kelas: "XII-5",
+    tugasKuis: 84,
+    catatan: 85,
+    tugasKelompok: 82,
+    ujianPraktek: 86,
+    nilaiAkhirSemester: 83,
+    rataRata: 84.0,
+  },
 ];
-
-window.calculateFinalScore = function calculateFinalScore(formatif, pts, pas) {
-  const f = Number(formatif) || 0;
-  const m = Number(pts) || 0;
-  const a = Number(pas) || 0;
-  return Math.round(f * 0.4 + m * 0.3 + a * 0.3);
-};
 
 window.getGradePredicate = function getGradePredicate(score) {
   if (score >= 90) return "A (Sangat Baik)";

@@ -36,17 +36,6 @@
     };
   </script>
 
-  <!-- SweetAlert2 -->
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-  <!-- Firebase Realtime Database (Compat SDK for easy static hosting on Vercel) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="js/firebase-config.js"></script>
-  <script src="js/app.js"></script>
-
-
   <!-- Custom Styles -->
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -98,12 +87,16 @@
             <input
               type="text"
               id="gatekeeper-name"
-              placeholder="Contoh: Gabriella Rondonuwu"
+              placeholder="Ketik atau pilih nama terdaftar..."
               autocomplete="off"
               class="w-full px-4 py-3 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-300/80 dark:border-slate-600/80 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
             />
+            <div
+              id="student-name-suggestions"
+              class="mt-1.5 hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/70"
+            ></div>
             <p id="gatekeeper-name-hint" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Wajib diisi (hanya huruf, spasi, dan tanda baca nama; angka/simbol terlarang &amp; dicegah duplikat data baru).
+              Ketik atau pilih nama terdaftar agar pilihan kelas otomatis terisi, lalu klik <strong>Masuk ke Portal Nilai</strong>.
             </p>
           </div>
 
@@ -172,7 +165,7 @@
 
       <!-- Desktop Navigation -->
       <nav class="hidden md:flex items-center gap-1.5" aria-label="Navigasi Utama">
-        <button type="button" data-nav="beranda" class="nav-link px-3.5 py-2 rounded-xl text-sm font-semibold transition">
+        <button type="button" data-nav="beranda" class="nav-link student-only-nav px-3.5 py-2 rounded-xl text-sm font-semibold transition">
           Hasil Nilai Saya
         </button>
         <button type="button" data-nav="rekap-kelas" class="nav-link px-3.5 py-2 rounded-xl text-sm font-semibold transition">
@@ -243,7 +236,7 @@
         </button>
       </div>
       <div class="flex flex-col gap-1.5">
-        <button type="button" data-nav="beranda" class="mobile-nav-link w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition">
+        <button type="button" data-nav="beranda" class="mobile-nav-link student-only-nav w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition">
           Hasil Nilai Saya
         </button>
         <button type="button" data-nav="rekap-kelas" class="mobile-nav-link w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold transition">
@@ -280,7 +273,7 @@
           <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2 flex items-center justify-center shadow-inner overflow-hidden">
             <img id="school-logo-img" src="./assets/logo-sman4.svg" alt="Logo SMA Negeri 4 Manado" class="w-full h-full object-contain" />
           </div>
-          <label for="logo-upload-input" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition">
+          <label for="logo-upload-input" id="logo-upload-label" class="admin-only-logo-control hidden cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition">
             <span>Upload Logo Sekolah</span>
           </label>
           <input type="file" id="logo-upload-input" accept="image/*" class="hidden" />
@@ -385,22 +378,25 @@
 
         <div id="rekap-stats-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6"></div>
 
+        <!-- Tabel Rekap Kelas (11 Kolom sesuai renderRekapKelas) -->
         <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="bg-slate-100 dark:bg-slate-800/90 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <th class="py-3.5 px-4 font-bold">No</th>
-                <th class="py-3.5 px-4 font-bold">Nama Siswa</th>
-                <th class="py-3.5 px-4 font-bold">Kelas</th>
-                <th class="py-3.5 px-4 font-bold text-center">Formatif</th>
-                <th class="py-3.5 px-4 font-bold text-center">PTS</th>
-                <th class="py-3.5 px-4 font-bold text-center">PAS</th>
-                <th class="py-3.5 px-4 font-bold text-center">Nilai Akhir</th>
-                <th class="py-3.5 px-4 font-bold text-center">KKM</th>
-                <th class="py-3.5 px-4 font-bold text-center">Status</th>
+          <table class="w-full text-sm text-left border-collapse">
+            <thead class="bg-slate-50 dark:bg-slate-800/80 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+              <tr>
+                <th class="py-3.5 px-4">No</th>
+                <th class="py-3.5 px-4">Nama Siswa</th>
+                <th class="py-3.5 px-4">Kelas</th>
+                <th class="py-3.5 px-4 text-center">Tugas/Kuis</th>
+                <th class="py-3.5 px-4 text-center">Catatan</th>
+                <th class="py-3.5 px-4 text-center">Tugas Kelompok</th>
+                <th class="py-3.5 px-4 text-center">Ujian Praktek</th>
+                <th class="py-3.5 px-4 text-center">Nilai Akhir Semester</th>
+                <th class="py-3.5 px-4 text-center">Rata-Rata</th>
+                <th class="py-3.5 px-4 text-center">KKM</th>
+                <th class="py-3.5 px-4 text-center">Status</th>
               </tr>
             </thead>
-            <tbody id="rekap-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
+            <tbody id="rekap-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-200"></tbody>
           </table>
         </div>
       </div>
@@ -410,7 +406,7 @@
     <section id="page-panduan-kkm" class="page-section hidden space-y-6">
       <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-6">
         <div>
-          <h3 class="text-xl font-extrabold text-slate-900 dark:text-white">Kriteria Ketuntasan Minimal (KKM) &amp; Bobot Penilaian</h3>
+          <h3 class="text-xl font-extrabold text-slate-900 dark:text-white">Kriteria Ketuntasan Minimal (KKM) &amp; Penilaian</h3>
           <p class="text-sm text-slate-500 dark:text-slate-400">
             Ketentuan penilaian mata pelajaran Informatika Semester Ganjil (Juli–November 2026) Tahun Ajaran 2026/2027.
           </p>
@@ -441,9 +437,9 @@
         </div>
 
         <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-5 space-y-2">
-          <h4 class="font-bold text-slate-900 dark:text-white">Formula Nilai Akhir Semester Ganjil</h4>
+          <h4 class="font-bold text-slate-900 dark:text-white">Formula Rata-Rata Nilai Semester Ganjil</h4>
           <p class="text-sm text-slate-600 dark:text-slate-300">
-            <strong>Nilai Akhir</strong> dihitung dari rata-rata berbobot komponen <strong>Formatif (40%)</strong>, <strong>Penilaian Tengah Semester / PTS (30%)</strong>, dan <strong>Penilaian Akhir Semester / PAS (30%)</strong>, dibulatkan ke bilangan bulat terdekat. Siswa dinyatakan <strong>Tuntas</strong> jika Nilai Akhir &ge; KKM kelas masing-masing.
+            <strong>Rata-Rata Nilai</strong> dihitung otomatis dari rata-rata 5 komponen penilaian: <strong>Tugas/Kuis</strong>, <strong>Catatan</strong>, <strong>Tugas Kelompok</strong>, <strong>Ujian Praktek</strong>, dan <strong>Nilai Akhir Semester</strong>. Siswa dinyatakan <strong>Tuntas</strong> jika Rata-Rata Nilai &ge; KKM kelas masing-masing.
           </p>
         </div>
       </div>
@@ -467,65 +463,172 @@
           </button>
         </div>
 
-        <!-- Form Tambah / Edit Nilai -->
-        <form id="admin-grade-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-          <input type="hidden" id="admin-edit-id" />
+        <!-- Form Input / Edit Nilai Admin -->
+        <form id="admin-grade-form" class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
+          <input type="hidden" id="admin-edit-id" value="" />
 
-          <div class="lg:col-span-2">
-            <label for="admin-student-name" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Nama Lengkap Siswa</label>
-            <input type="text" id="admin-student-name" placeholder="Nama lengkap tanpa angka" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="md:col-span-2">
+              <label for="admin-student-name" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Nama Lengkap Siswa
+              </label>
+              <input
+                type="text"
+                id="admin-student-name"
+                placeholder="Contoh: Rachel Angelina Sumampouw"
+                required
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label for="admin-student-class" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Kelas
+              </label>
+              <select
+                id="admin-student-class"
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="X-2">X-2</option>
+                <option value="XI-2">XI-2</option>
+                <option value="XII-5">XII-5</option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label for="admin-student-class" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Kelas</label>
-            <select id="admin-student-class" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600">
-              <option value="X-2">X-2</option>
-              <option value="XI-2">XI-2</option>
-              <option value="XII-5">XII-5</option>
-            </select>
+          <!-- 5 Komponen Nilai -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label for="admin-score-tugas-kuis" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Tugas/Kuis
+              </label>
+              <input
+                type="number"
+                id="admin-score-tugas-kuis"
+                min="0"
+                max="100"
+                step="any"
+                placeholder="0 - 100"
+                required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label for="admin-score-catatan" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Catatan
+              </label>
+              <input
+                type="number"
+                id="admin-score-catatan"
+                min="0"
+                max="100"
+                step="any"
+                placeholder="0 - 100"
+                required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label for="admin-score-tugas-kelompok" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Tugas Kelompok
+              </label>
+              <input
+                type="number"
+                id="admin-score-tugas-kelompok"
+                min="0"
+                max="100"
+                step="any"
+                placeholder="0 - 100"
+                required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label for="admin-score-ujian-praktek" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Ujian Praktek
+              </label>
+              <input
+                type="number"
+                id="admin-score-ujian-praktek"
+                min="0"
+                max="100"
+                step="any"
+                placeholder="0 - 100"
+                required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label for="admin-score-nilai-akhir-semester" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Nilai Akhir Semester
+              </label>
+              <input
+                type="number"
+                id="admin-score-nilai-akhir-semester"
+                min="0"
+                max="100"
+                step="any"
+                placeholder="0 - 100"
+                required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
           </div>
 
-          <div>
-            <label for="admin-score-formatif" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Formatif (0-100)</label>
-            <input type="number" id="admin-score-formatif" min="0" max="100" placeholder="85" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
-          </div>
+          <!-- Baris Rata-Rata Otomatis & Tombol Simpan -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div class="inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800">
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                Rata-Rata Otomatis (5 Komponen)
+              </span>
+              <span id="admin-auto-average" class="text-xl font-extrabold text-blue-800 dark:text-blue-200">
+                0.0
+              </span>
+            </div>
 
-          <div>
-            <label for="admin-score-pts" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">PTS (0-100)</label>
-            <input type="number" id="admin-score-pts" min="0" max="100" placeholder="82" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
-          </div>
-
-          <div>
-            <label for="admin-score-pas" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">PAS (0-100)</label>
-            <input type="number" id="admin-score-pas" min="0" max="100" placeholder="88" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600" />
-          </div>
-
-          <div class="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center gap-2 pt-1">
-            <button type="submit" id="admin-save-btn" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-blue-700 hover:bg-blue-800 text-white shadow transition">
-              Simpan Data Nilai
-            </button>
-            <button type="button" id="admin-cancel-edit-btn" class="hidden px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-300 transition">
-              Batal Edit
-            </button>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                id="admin-cancel-edit-btn"
+                class="hidden px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition"
+              >
+                Batal Edit
+              </button>
+              <button
+                type="submit"
+                id="admin-save-btn"
+                class="px-5 py-2.5 rounded-xl text-sm font-bold bg-blue-700 hover:bg-blue-800 text-white shadow-sm transition"
+              >
+                Simpan Data Nilai
+              </button>
+            </div>
           </div>
         </form>
 
-        <!-- Tabel Admin -->
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="bg-slate-100 dark:bg-slate-800/90 text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <th class="py-3 px-4 font-bold">Nama Siswa</th>
-                <th class="py-3 px-4 font-bold">Kelas</th>
-                <th class="py-3 px-4 font-bold text-center">Formatif</th>
-                <th class="py-3 px-4 font-bold text-center">PTS</th>
-                <th class="py-3 px-4 font-bold text-center">PAS</th>
-                <th class="py-3 px-4 font-bold text-center">Akhir</th>
-                <th class="py-3 px-4 font-bold text-center">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="admin-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
-          </table>
+        <!-- Tabel Kelola Data Admin (9 Kolom sesuai renderAdminTable) -->
+        <div class="mt-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead class="bg-slate-50 dark:bg-slate-800/80 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th class="py-3.5 px-4">Nama Siswa</th>
+                  <th class="py-3.5 px-4">Kelas</th>
+                  <th class="py-3.5 px-4 text-center">Tugas/Kuis</th>
+                  <th class="py-3.5 px-4 text-center">Catatan</th>
+                  <th class="py-3.5 px-4 text-center">Tugas Kelompok</th>
+                  <th class="py-3.5 px-4 text-center">Ujian Praktek</th>
+                  <th class="py-3.5 px-4 text-center">Nilai Akhir Semester</th>
+                  <th class="py-3.5 px-4 text-center">Rata-Rata</th>
+                  <th class="py-3.5 px-4 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-table-body" class="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-200"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -578,6 +681,14 @@
       &copy; 2026 Portal Nilai Informatika SMA Negeri 4 Manado. Dikembangkan untuk Semester Ganjil 2026/2027.
     </div>
   </footer>
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Firebase Realtime Database (Compat SDK for easy static hosting on Vercel) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
   <!-- Modular JS Files -->
   <script src="./js/firebase-config.js"></script>

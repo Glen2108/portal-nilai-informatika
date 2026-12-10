@@ -1,6 +1,8 @@
 // ============================================================================
 // APLIKASI UTAMA PORTAL NILAI INFORMATIKA — SMA NEGERI 4 MANADO
 // Login Admin Murni Firebase Auth saat Firebase Aktif + Realtime Database (Per Kelas) + SweetAlert2
+// Format 5 Komponen Nilai + Rata-Rata Otomatis + Auto-Fokus Nama Siswa Setelah Simpan
+// Saran Nama Terdaftar + Pilihan Kelas Otomatis + Notifikasi Nama Belum Terdaftar
 // ============================================================================
 
 (function () {
@@ -56,53 +58,198 @@
     },
   };
 
+  function pickElement(...ids) {
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el) return el;
+    }
+    return null;
+  }
+
   const dom = {
-    gatekeeperOverlay: document.getElementById("gatekeeper-overlay"),
-    gatekeeperForm: document.getElementById("gatekeeper-form"),
-    gatekeeperDescription: document.getElementById("gatekeeper-description"),
-    studentFieldsWrapper: document.getElementById("student-fields-wrapper"),
-    gatekeeperName: document.getElementById("gatekeeper-name"),
-    gatekeeperClass: document.getElementById("gatekeeper-class"),
-    gatekeeperPassword: document.getElementById("gatekeeper-password"),
-    adminPasswordWrapper: document.getElementById("admin-password-wrapper"),
-    roleBtnStudent: document.getElementById("role-btn-student"),
-    roleBtnAdmin: document.getElementById("role-btn-admin"),
-    syncBadge: document.getElementById("sync-status-badge"),
-    sessionPill: document.getElementById("active-session-pill"),
-    navAdminBtn: document.getElementById("nav-admin-btn"),
-    mobileNavAdminBtn: document.getElementById("mobile-nav-admin-btn"),
-    themeToggleBtn: document.getElementById("theme-toggle-btn"),
-    themeSun: document.getElementById("theme-icon-sun"),
-    themeMoon: document.getElementById("theme-icon-moon"),
-    reopenGatekeeperBtn: document.getElementById("reopen-gatekeeper-btn"),
-    quickLogoutBtn: document.getElementById("quick-logout-btn"),
-    mobileQuickLogoutBtn: document.getElementById("mobile-quick-logout-btn"),
-    mobileReopenGatekeeperBtn: document.getElementById("mobile-reopen-gatekeeper-btn"),
-    footerGatekeeperBtn: document.getElementById("footer-gatekeeper-btn"),
-    mobileMenuBtn: document.getElementById("mobile-menu-btn"),
-    mobileDrawer: document.getElementById("mobile-drawer"),
-    mobileDrawerBackdrop: document.getElementById("mobile-drawer-backdrop"),
-    mobileDrawerClose: document.getElementById("mobile-drawer-close"),
-    logoUploadInput: document.getElementById("logo-upload-input"),
-    schoolLogoImg: document.getElementById("school-logo-img"),
-    gatekeeperLogoPreview: document.getElementById("gatekeeper-logo-preview"),
-    studentResultContainer: document.getElementById("student-result-container"),
-    rekapClassFilter: document.getElementById("rekap-class-filter"),
-    rekapSearchInput: document.getElementById("rekap-search-input"),
-    rekapStatsGrid: document.getElementById("rekap-stats-grid"),
-    rekapTableBody: document.getElementById("rekap-table-body"),
-    adminForm: document.getElementById("admin-grade-form"),
-    adminEditId: document.getElementById("admin-edit-id"),
-    adminName: document.getElementById("admin-student-name"),
-    adminClass: document.getElementById("admin-student-class"),
-    adminFormatif: document.getElementById("admin-score-formatif"),
-    adminPts: document.getElementById("admin-score-pts"),
-    adminPas: document.getElementById("admin-score-pas"),
-    adminSaveBtn: document.getElementById("admin-save-btn"),
-    adminCancelEditBtn: document.getElementById("admin-cancel-edit-btn"),
-    adminTableBody: document.getElementById("admin-table-body"),
-    resetDemoDataBtn: document.getElementById("reset-demo-data-btn"),
+    gatekeeperOverlay: pickElement("gatekeeper-overlay"),
+    gatekeeperForm: pickElement("gatekeeper-form"),
+    gatekeeperDescription: pickElement("gatekeeper-description"),
+    studentFieldsWrapper: pickElement("student-fields-wrapper"),
+    gatekeeperName: pickElement("gatekeeper-name"),
+    studentNameSuggestions: pickElement("student-name-suggestions"),
+    gatekeeperClass: pickElement("gatekeeper-class"),
+    gatekeeperPassword: pickElement("gatekeeper-password"),
+    adminPasswordWrapper: pickElement("admin-password-wrapper"),
+    roleBtnStudent: pickElement("role-btn-student"),
+    roleBtnAdmin: pickElement("role-btn-admin"),
+    syncBadge: pickElement("sync-status-badge"),
+    sessionPill: pickElement("active-session-pill"),
+    navAdminBtn: pickElement("nav-admin-btn"),
+    mobileNavAdminBtn: pickElement("mobile-nav-admin-btn"),
+    themeToggleBtn: pickElement("theme-toggle-btn"),
+    themeSun: pickElement("theme-icon-sun"),
+    themeMoon: pickElement("theme-icon-moon"),
+    reopenGatekeeperBtn: pickElement("reopen-gatekeeper-btn"),
+    quickLogoutBtn: pickElement("quick-logout-btn"),
+    mobileQuickLogoutBtn: pickElement("mobile-quick-logout-btn"),
+    mobileReopenGatekeeperBtn: pickElement("mobile-reopen-gatekeeper-btn"),
+    footerGatekeeperBtn: pickElement("footer-gatekeeper-btn"),
+    mobileMenuBtn: pickElement("mobile-menu-btn"),
+    mobileDrawer: pickElement("mobile-drawer"),
+    mobileDrawerBackdrop: pickElement("mobile-drawer-backdrop"),
+    mobileDrawerClose: pickElement("mobile-drawer-close"),
+    logoUploadInput: pickElement("logo-upload-input"),
+    schoolLogoImg: pickElement("school-logo-img"),
+    gatekeeperLogoPreview: pickElement("gatekeeper-logo-preview"),
+    studentResultContainer: pickElement("student-result-container"),
+    rekapClassFilter: pickElement("rekap-class-filter"),
+    rekapSearchInput: pickElement("rekap-search-input"),
+    rekapStatsGrid: pickElement("rekap-stats-grid"),
+    rekapTableBody: pickElement("rekap-table-body"),
+    adminForm: pickElement("admin-grade-form"),
+    adminEditId: pickElement("admin-edit-id"),
+    adminName: pickElement("admin-student-name"),
+    adminClass: pickElement("admin-student-class"),
+    adminTugasKuis: pickElement(
+      "admin-score-tugas-kuis",
+      "admin-score-tugas",
+      "admin-score-formatif"
+    ),
+    adminCatatan: pickElement("admin-score-catatan"),
+    adminTugasKelompok: pickElement(
+      "admin-score-tugas-kelompok",
+      "admin-score-kelompok",
+      "admin-score-pts"
+    ),
+    adminUjianPraktek: pickElement(
+      "admin-score-ujian-praktek",
+      "admin-score-praktek"
+    ),
+    adminNilaiAkhirSemester: pickElement(
+      "admin-score-nilai-akhir-semester",
+      "admin-score-uas",
+      "admin-score-pas"
+    ),
+    adminAutoAveragePreview: pickElement(
+      "admin-auto-average",
+      "admin-average-preview",
+      "admin-rata-rata"
+    ),
+    adminSaveBtn: pickElement("admin-save-btn"),
+    adminCancelEditBtn: pickElement("admin-cancel-edit-btn"),
+    adminTableBody: pickElement("admin-table-body"),
+    resetDemoDataBtn: pickElement("reset-demo-data-btn"),
   };
+
+  function toNumberOrZero(val) {
+    if (val === "" || val === null || val === undefined) return 0;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : 0;
+  }
+
+  function roundOneDecimal(val) {
+    return Math.round(Number(val || 0) * 10) / 10;
+  }
+
+  function normalizeGradeComponents(item = {}) {
+    const tugasKuis = toNumberOrZero(
+      item.tugasKuis !== undefined
+        ? item.tugasKuis
+        : item.tugas_kuis !== undefined
+          ? item.tugas_kuis
+          : item.formatif
+    );
+    const catatan = toNumberOrZero(
+      item.catatan !== undefined ? item.catatan : item.scoreCatatan
+    );
+    const tugasKelompok = toNumberOrZero(
+      item.tugasKelompok !== undefined
+        ? item.tugasKelompok
+        : item.tugas_kelompok !== undefined
+          ? item.tugas_kelompok
+          : item.pts
+    );
+    const ujianPraktek = toNumberOrZero(
+      item.ujianPraktek !== undefined
+        ? item.ujianPraktek
+        : item.ujian_praktek !== undefined
+          ? item.ujian_praktek
+          : item.praktek
+    );
+    const nilaiAkhirSemester = toNumberOrZero(
+      item.nilaiAkhirSemester !== undefined
+        ? item.nilaiAkhirSemester
+        : item.nilai_akhir_semester !== undefined
+          ? item.nilai_akhir_semester
+          : item.uas !== undefined
+            ? item.uas
+            : item.pas
+    );
+
+    return {
+      tugasKuis,
+      catatan,
+      tugasKelompok,
+      ujianPraktek,
+      nilaiAkhirSemester,
+    };
+  }
+
+  function calculateAverageScore(itemOrScores) {
+    const c =
+      itemOrScores && typeof itemOrScores === "object" && !Array.isArray(itemOrScores)
+        ? normalizeGradeComponents(itemOrScores)
+        : normalizeGradeComponents({
+            tugasKuis: arguments[0],
+            catatan: arguments[1],
+            tugasKelompok: arguments[2],
+            ujianPraktek: arguments[3],
+            nilaiAkhirSemester: arguments[4],
+          });
+
+    const avg =
+      (c.tugasKuis +
+        c.catatan +
+        c.tugasKelompok +
+        c.ujianPraktek +
+        c.nilaiAkhirSemester) /
+      5;
+    return roundOneDecimal(avg);
+  }
+
+  function getGradePredicate(score) {
+    if (typeof window.getGradePredicate === "function") {
+      return window.getGradePredicate(score);
+    }
+    if (score >= 90) return "Sangat Baik (A)";
+    if (score >= 80) return "Baik (B)";
+    if (score >= 75) return "Cukup (C)";
+    return "Perlu Bimbingan (D)";
+  }
+
+  function updateAdminAutoAveragePreview() {
+    if (!dom.adminAutoAveragePreview) return;
+
+    const rawInputs = [
+      dom.adminTugasKuis ? dom.adminTugasKuis.value : "",
+      dom.adminCatatan ? dom.adminCatatan.value : "",
+      dom.adminTugasKelompok ? dom.adminTugasKelompok.value : "",
+      dom.adminUjianPraktek ? dom.adminUjianPraktek.value : "",
+      dom.adminNilaiAkhirSemester ? dom.adminNilaiAkhirSemester.value : "",
+    ];
+
+    const hasAnyInput = rawInputs.some((v) => String(v || "").trim() !== "");
+    if (!hasAnyInput) {
+      dom.adminAutoAveragePreview.textContent = "0.0";
+      return;
+    }
+
+    const avg = calculateAverageScore({
+      tugasKuis: toNumberOrZero(rawInputs[0]),
+      catatan: toNumberOrZero(rawInputs[1]),
+      tugasKelompok: toNumberOrZero(rawInputs[2]),
+      ujianPraktek: toNumberOrZero(rawInputs[3]),
+      nilaiAkhirSemester: toNumberOrZero(rawInputs[4]),
+    });
+
+    dom.adminAutoAveragePreview.textContent = avg.toFixed(1);
+  }
 
   function getRoleConfig(roleKey) {
     const map = window.ROLE_ACCESS_CONFIG || {};
@@ -182,6 +329,9 @@
       state.grades = merged;
       saveLocalGrades(merged);
       renderAllViews();
+      if (state.role === "student" && !state.isVerified && dom.gatekeeperName) {
+        renderStudentNameSuggestions(dom.gatekeeperName.value);
+      }
     };
 
     targetClasses.forEach((cls) => {
@@ -228,7 +378,7 @@
       updateSessionUI();
       syncRekapClassLock();
       attachGradesListeners();
-      resetAdminForm();
+      resetAdminForm(false);
       navigateTo("beranda");
       renderAllViews();
       openGatekeeper();
@@ -281,7 +431,12 @@
     return seeded;
   }
 
-  function persistGrades(nextGrades, actionLabel = "Data diperbarui", affectedClasses = AVAILABLE_CLASSES) {
+  function persistGrades(
+    nextGrades,
+    actionLabel = "Data diperbarui",
+    affectedClasses = AVAILABLE_CLASSES,
+    afterSaveCallback = null
+  ) {
     state.grades = nextGrades;
     saveLocalGrades(nextGrades);
 
@@ -289,10 +444,12 @@
       syncGradesToFirebaseByClass(nextGrades, affectedClasses)
         .then(() => {
           renderAllViews();
+          if (typeof afterSaveCallback === "function") afterSaveCallback();
           notify.toast("success", `${actionLabel} (Realtime Firebase)`);
         })
         .catch((err) => {
           renderAllViews();
+          if (typeof afterSaveCallback === "function") afterSaveCallback();
           const msg =
             err && err.code === "PERMISSION_DENIED"
               ? `${actionLabel} secara lokal (Sesi Firebase Auth admin tidak memiliki izin tulis)`
@@ -301,6 +458,7 @@
         });
     } else {
       renderAllViews();
+      if (typeof afterSaveCallback === "function") afterSaveCallback();
       notify.toast("success", `${actionLabel} (Mode Lokal)`);
     }
   }
@@ -419,6 +577,12 @@
   }
 
   function handleLogoUpload(event) {
+    if (state.role !== "admin" || !state.isVerified) {
+      if (event && event.target) event.target.value = "";
+      notify.error("Akses Ditolak", "Hanya Admin Guru yang dapat mengubah logo sekolah.");
+      return;
+    }
+
     const file = event.target.files && event.target.files[0];
     if (!file) return;
 
@@ -445,6 +609,115 @@
     reader.readAsDataURL(file);
   }
 
+  function findMatchedRegisteredStudent(rawName, preferredClass = "") {
+    const cleanKey = window.normalizeNameKey(rawName);
+    if (!cleanKey) return null;
+
+    const exactMatch = state.grades.find((item) => window.normalizeNameKey(item.nama) === cleanKey);
+    if (exactMatch) return exactMatch;
+
+    const rawTrimmedLower = String(rawName || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!rawTrimmedLower) return null;
+
+    const directMatches = state.grades.filter((item) => {
+      const itemLower = String(item.nama || "").trim().toLowerCase().replace(/\s+/g, " ");
+      return itemLower === rawTrimmedLower || window.normalizeNameKey(item.nama) === cleanKey;
+    });
+
+    if (preferredClass) {
+      const inClass = directMatches.find((item) => item.kelas === preferredClass);
+      if (inClass) return inClass;
+    }
+
+    return directMatches[0] || null;
+  }
+
+  function autoSelectClassFromName(rawName) {
+    if (!dom.gatekeeperClass) return null;
+    const matched = findMatchedRegisteredStudent(rawName);
+    if (matched && matched.kelas) {
+      dom.gatekeeperClass.value = matched.kelas;
+      return matched;
+    }
+    return null;
+  }
+
+  function hideStudentNameSuggestions() {
+    if (!dom.studentNameSuggestions) return;
+    dom.studentNameSuggestions.classList.add("hidden");
+  }
+
+  function renderStudentNameSuggestions(rawQuery = "") {
+    if (!dom.studentNameSuggestions || state.role !== "student") return;
+
+    const queryText = String(rawQuery || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const queryKey = window.normalizeNameKey(rawQuery);
+
+    const uniqueByName = [];
+    const seenKeys = new Set();
+
+    state.grades.forEach((item) => {
+      if (!item || !item.nama) return;
+      const key = `${window.normalizeNameKey(item.nama)}::${item.kelas || ""}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      uniqueByName.push(item);
+    });
+
+    const matches = uniqueByName
+      .filter((item) => {
+        if (!queryText && !queryKey) return true;
+        const itemLower = String(item.nama || "").toLowerCase();
+        const itemKey = window.normalizeNameKey(item.nama);
+        return (
+          (queryText && itemLower.includes(queryText)) ||
+          (queryKey && itemKey.includes(queryKey))
+        );
+      })
+      .slice(0, 6);
+
+    if (matches.length === 0) {
+      dom.studentNameSuggestions.innerHTML = `
+        <div class="px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30">
+          Nama tidak ditemukan pada data admin. Hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> (WA: 085242917488).
+        </div>
+      `;
+      dom.studentNameSuggestions.classList.remove("hidden");
+      return;
+    }
+
+    dom.studentNameSuggestions.innerHTML = matches
+      .map(
+        (item) => `
+        <button
+          type="button"
+          data-suggest-name="${escapeHtml(item.nama)}"
+          data-suggest-class="${escapeHtml(item.kelas)}"
+          class="student-name-suggestion-btn w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 hover:bg-blue-50 dark:hover:bg-slate-700/80 transition"
+        >
+          <span class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.nama)}</span>
+          <span class="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 shrink-0">
+            ${escapeHtml(item.kelas)}
+          </span>
+        </button>
+      `
+      )
+      .join("");
+
+    dom.studentNameSuggestions.classList.remove("hidden");
+
+    dom.studentNameSuggestions.querySelectorAll(".student-name-suggestion-btn").forEach((btn) => {
+      btn.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        const chosenName = btn.dataset.suggestName || "";
+        const chosenClass = btn.dataset.suggestClass || "";
+        if (dom.gatekeeperName) dom.gatekeeperName.value = chosenName;
+        if (dom.gatekeeperClass && chosenClass) dom.gatekeeperClass.value = chosenClass;
+        hideStudentNameSuggestions();
+      });
+    });
+  }
+
   function switchGatekeeperRole(nextRole) {
     state.role = nextRole;
     const isAdmin = nextRole === "admin";
@@ -464,16 +737,23 @@
     );
     dom.adminPasswordWrapper.classList.toggle("hidden", !isAdmin && !roleCfg.requirePassword);
 
+    if (isAdmin) {
+      hideStudentNameSuggestions();
+    }
+
     if (dom.gatekeeperDescription) {
       dom.gatekeeperDescription.innerHTML = isAdmin
         ? "Masuk sebagai <strong class='text-amber-700 dark:text-amber-400'>Admin Guru</strong> cukup dengan mengisi <strong class='text-slate-900 dark:text-white'>Password</strong> saja (tanpa Nama Lengkap dan Pilihan Kelas)."
-        : "Masukkan <strong class='text-slate-900 dark:text-white'>Nama Lengkap</strong> dan <strong class='text-slate-900 dark:text-white'>Pilihan Kelas</strong> untuk melihat hasil nilai Semester Ganjil (Juli–November 2026).";
+        : "Ketik atau pilih <strong class='text-slate-900 dark:text-white'>Nama Lengkap</strong> yang sudah diinput admin agar <strong class='text-slate-900 dark:text-white'>Pilihan Kelas</strong> terisi otomatis, lalu klik masuk.";
     }
 
     if (isAdmin) {
       setTimeout(() => dom.gatekeeperPassword.focus(), 50);
     } else {
-      setTimeout(() => dom.gatekeeperName.focus(), 50);
+      setTimeout(() => {
+        dom.gatekeeperName.focus();
+        renderStudentNameSuggestions(dom.gatekeeperName.value);
+      }, 50);
     }
   }
 
@@ -486,6 +766,7 @@
   }
 
   function closeGatekeeper() {
+    hideStudentNameSuggestions();
     dom.gatekeeperOverlay.classList.add("hidden");
   }
 
@@ -573,7 +854,13 @@
     }
 
     const rawName = dom.gatekeeperName.value;
-    const selectedClass = dom.gatekeeperClass.value;
+    const matchedStudent = findMatchedRegisteredStudent(rawName);
+    const selectedClass =
+      dom.gatekeeperClass.value || (matchedStudent && matchedStudent.kelas) || "";
+
+    if (matchedStudent && matchedStudent.kelas && dom.gatekeeperClass && !dom.gatekeeperClass.value) {
+      dom.gatekeeperClass.value = matchedStudent.kelas;
+    }
 
     const validation = window.validateStudentNameInput(rawName, state.grades, {
       allowExistingStudent: true,
@@ -584,13 +871,28 @@
       return;
     }
 
-    if (!selectedClass || !window.KKM_BY_CLASS[selectedClass]) {
+    const registeredEntry =
+      matchedStudent &&
+      (!selectedClass || matchedStudent.kelas === selectedClass)
+        ? matchedStudent
+        : null;
+
+    if (!registeredEntry) {
+      notify.error(
+        "Nama Belum Terdaftar",
+        `Nama "${validation.cleanName}" belum diinput oleh admin. Silakan hubungi admin/guru mapel Informatika (Glendy A. Taawoeda,S.Pd — WA: 085242917488).`
+      );
+      return;
+    }
+
+    const finalClass = registeredEntry.kelas || selectedClass;
+    if (!finalClass || !window.KKM_BY_CLASS[finalClass]) {
       notify.error("Kelas Belum Dipilih", "Silakan pilih kelas X-2, XI-2, atau XII-5.");
       return;
     }
 
-    state.currentUserName = validation.cleanName;
-    state.currentUserClass = selectedClass;
+    state.currentUserName = registeredEntry.nama || validation.cleanName;
+    state.currentUserClass = finalClass;
     state.isVerified = true;
     updateAdminVisibility(false);
     updateSessionUI();
@@ -608,6 +910,19 @@
   function updateAdminVisibility(isAdmin) {
     dom.navAdminBtn.classList.toggle("hidden", !isAdmin);
     dom.mobileNavAdminBtn.classList.toggle("hidden", !isAdmin);
+
+    document.querySelectorAll(".student-only-nav").forEach((el) => {
+      el.classList.toggle("hidden", isAdmin);
+    });
+
+    document.querySelectorAll(".admin-only-logo-control").forEach((el) => {
+      el.classList.toggle("hidden", !isAdmin);
+    });
+
+    if (dom.logoUploadInput) {
+      dom.logoUploadInput.disabled = !isAdmin;
+      if (!isAdmin) dom.logoUploadInput.value = "";
+    }
   }
 
   function updateSessionUI() {
@@ -741,9 +1056,10 @@
     }
 
     const itemKkm = window.KKM_BY_CLASS[matched.kelas] || kkm;
-    const finalScore = window.calculateFinalScore(matched.formatif, matched.pts, matched.pas);
-    const isPassed = finalScore >= itemKkm;
-    const predicate = window.getGradePredicate(finalScore);
+    const comp = normalizeGradeComponents(matched);
+    const avgScore = calculateAverageScore(comp);
+    const isPassed = avgScore >= itemKkm;
+    const predicate = getGradePredicate(avgScore);
 
     dom.studentResultContainer.innerHTML = `
       <div class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
@@ -769,34 +1085,42 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
           <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Formatif (40%)</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${matched.formatif}</div>
+            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Tugas/Kuis</div>
+            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.tugasKuis}</div>
           </div>
           <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">PTS (30%)</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${matched.pts}</div>
+            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Catatan</div>
+            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.catatan}</div>
           </div>
           <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">PAS (30%)</div>
-            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${matched.pas}</div>
+            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Tugas Kelompok</div>
+            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.tugasKelompok}</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Ujian Praktek</div>
+            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.ujianPraktek}</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+            <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Nilai Akhir Semester</div>
+            <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">${comp.nilaiAkhirSemester}</div>
           </div>
           <div class="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800">
-            <div class="text-xs font-bold uppercase text-blue-700 dark:text-blue-300">Nilai Akhir</div>
-            <div class="text-3xl font-extrabold text-blue-800 dark:text-blue-300 mt-0.5">${finalScore}</div>
+            <div class="text-xs font-bold uppercase text-blue-700 dark:text-blue-300">Rata-Rata Nilai</div>
+            <div class="text-3xl font-extrabold text-blue-800 dark:text-blue-300 mt-0.5">${avgScore.toFixed(1)}</div>
           </div>
         </div>
 
         <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
           <div>
             <span class="text-slate-500 dark:text-slate-400">Predikat Capaian:</span>
-            <strong class="text-slate-900 dark:text-white ml-1">${predicate}</strong>
+            <strong class="text-slate-900 dark:text-white ml-1">${escapeHtml(predicate)}</strong>
           </div>
           <div class="text-xs text-slate-500 dark:text-slate-400">
             Selisih terhadap KKM (${itemKkm}): <strong class="${
-              finalScore - itemKkm >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-            }">${finalScore - itemKkm >= 0 ? `+${finalScore - itemKkm}` : finalScore - itemKkm} poin</strong>
+              avgScore - itemKkm >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+            }">${avgScore - itemKkm >= 0 ? `+${roundOneDecimal(avgScore - itemKkm).toFixed(1)}` : roundOneDecimal(avgScore - itemKkm).toFixed(1)} poin</strong>
           </div>
         </div>
       </div>
@@ -823,11 +1147,13 @@
     });
 
     const totalSiswa = filtered.length;
-    const scores = filtered.map((s) => window.calculateFinalScore(s.formatif, s.pts, s.pas));
-    const avgScore = totalSiswa ? (scores.reduce((a, b) => a + b, 0) / totalSiswa).toFixed(1) : "0.0";
+    const scores = filtered.map((s) => calculateAverageScore(s));
+    const avgScore = totalSiswa
+      ? (scores.reduce((a, b) => a + b, 0) / totalSiswa).toFixed(1)
+      : "0.0";
     const tuntasCount = filtered.filter((s) => {
       const kkm = window.KKM_BY_CLASS[s.kelas] || 75;
-      return window.calculateFinalScore(s.formatif, s.pts, s.pas) >= kkm;
+      return calculateAverageScore(s) >= kkm;
     }).length;
     const tuntasPct = totalSiswa ? Math.round((tuntasCount / totalSiswa) * 100) : 0;
 
@@ -853,7 +1179,7 @@
     if (filtered.length === 0) {
       dom.rekapTableBody.innerHTML = `
         <tr>
-          <td colspan="9" class="py-8 px-4 text-center text-slate-500 dark:text-slate-400">
+          <td colspan="11" class="py-8 px-4 text-center text-slate-500 dark:text-slate-400">
             Tidak ada data nilai yang sesuai dengan filter.
           </td>
         </tr>
@@ -864,17 +1190,20 @@
     dom.rekapTableBody.innerHTML = filtered
       .map((item, idx) => {
         const kkm = window.KKM_BY_CLASS[item.kelas] || 75;
-        const akhir = window.calculateFinalScore(item.formatif, item.pts, item.pas);
-        const lulus = akhir >= kkm;
+        const comp = normalizeGradeComponents(item);
+        const rataRata = calculateAverageScore(comp);
+        const lulus = rataRata >= kkm;
         return `
           <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
             <td class="py-3 px-4 font-medium text-slate-500 dark:text-slate-400">${idx + 1}</td>
             <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(item.nama)}</td>
             <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">${escapeHtml(item.kelas)}</span></td>
-            <td class="py-3 px-4 text-center">${item.formatif}</td>
-            <td class="py-3 px-4 text-center">${item.pts}</td>
-            <td class="py-3 px-4 text-center">${item.pas}</td>
-            <td class="py-3 px-4 text-center font-extrabold text-slate-900 dark:text-white">${akhir}</td>
+            <td class="py-3 px-4 text-center">${comp.tugasKuis}</td>
+            <td class="py-3 px-4 text-center">${comp.catatan}</td>
+            <td class="py-3 px-4 text-center">${comp.tugasKelompok}</td>
+            <td class="py-3 px-4 text-center">${comp.ujianPraktek}</td>
+            <td class="py-3 px-4 text-center">${comp.nilaiAkhirSemester}</td>
+            <td class="py-3 px-4 text-center font-extrabold text-slate-900 dark:text-white">${rataRata.toFixed(1)}</td>
             <td class="py-3 px-4 text-center font-semibold text-slate-600 dark:text-slate-300">${kkm}</td>
             <td class="py-3 px-4 text-center">
               <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
@@ -894,20 +1223,23 @@
 
     dom.adminTableBody.innerHTML = state.grades
       .map((item) => {
-        const akhir = window.calculateFinalScore(item.formatif, item.pts, item.pas);
+        const comp = normalizeGradeComponents(item);
+        const rataRata = calculateAverageScore(comp);
         return `
           <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
             <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(item.nama)}</td>
             <td class="py-3 px-4">${escapeHtml(item.kelas)}</td>
-            <td class="py-3 px-4 text-center">${item.formatif}</td>
-            <td class="py-3 px-4 text-center">${item.pts}</td>
-            <td class="py-3 px-4 text-center">${item.pas}</td>
-            <td class="py-3 px-4 text-center font-extrabold text-blue-700 dark:text-blue-400">${akhir}</td>
+            <td class="py-3 px-4 text-center">${comp.tugasKuis}</td>
+            <td class="py-3 px-4 text-center">${comp.catatan}</td>
+            <td class="py-3 px-4 text-center">${comp.tugasKelompok}</td>
+            <td class="py-3 px-4 text-center">${comp.ujianPraktek}</td>
+            <td class="py-3 px-4 text-center">${comp.nilaiAkhirSemester}</td>
+            <td class="py-3 px-4 text-center font-extrabold text-blue-700 dark:text-blue-400">${rataRata.toFixed(1)}</td>
             <td class="py-3 px-4 text-center space-x-2">
-              <button type="button" data-edit-id="${item.id}" class="admin-edit-btn px-3 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
+              <button type="button" data-edit-id="${escapeHtml(item.id)}" class="admin-edit-btn px-3 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
                 Edit
               </button>
-              <button type="button" data-delete-id="${item.id}" class="admin-delete-btn px-3 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-800 hover:bg-rose-200 transition">
+              <button type="button" data-delete-id="${escapeHtml(item.id)}" class="admin-delete-btn px-3 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-800 hover:bg-rose-200 transition">
                 Hapus
               </button>
             </td>
@@ -920,12 +1252,16 @@
       btn.addEventListener("click", () => {
         const target = state.grades.find((g) => g.id === btn.dataset.editId);
         if (!target) return;
+        const comp = normalizeGradeComponents(target);
         dom.adminEditId.value = target.id;
         dom.adminName.value = target.nama;
         dom.adminClass.value = target.kelas;
-        dom.adminFormatif.value = target.formatif;
-        dom.adminPts.value = target.pts;
-        dom.adminPas.value = target.pas;
+        if (dom.adminTugasKuis) dom.adminTugasKuis.value = comp.tugasKuis;
+        if (dom.adminCatatan) dom.adminCatatan.value = comp.catatan;
+        if (dom.adminTugasKelompok) dom.adminTugasKelompok.value = comp.tugasKelompok;
+        if (dom.adminUjianPraktek) dom.adminUjianPraktek.value = comp.ujianPraktek;
+        if (dom.adminNilaiAkhirSemester) dom.adminNilaiAkhirSemester.value = comp.nilaiAkhirSemester;
+        updateAdminAutoAveragePreview();
         dom.adminSaveBtn.textContent = "Perbarui Nilai";
         dom.adminCancelEditBtn.classList.remove("hidden");
         dom.adminName.focus();
@@ -957,15 +1293,32 @@
     });
   }
 
-  function resetAdminForm() {
+  function focusAdminNameInput() {
+    if (!dom.adminName) return;
+    requestAnimationFrame(() => {
+      dom.adminName.focus();
+      if (typeof dom.adminName.select === "function") {
+        dom.adminName.select();
+      }
+    });
+  }
+
+  function resetAdminForm(focusName = false) {
     dom.adminEditId.value = "";
     dom.adminName.value = "";
     dom.adminClass.value = "X-2";
-    dom.adminFormatif.value = "";
-    dom.adminPts.value = "";
-    dom.adminPas.value = "";
+    if (dom.adminTugasKuis) dom.adminTugasKuis.value = "";
+    if (dom.adminCatatan) dom.adminCatatan.value = "";
+    if (dom.adminTugasKelompok) dom.adminTugasKelompok.value = "";
+    if (dom.adminUjianPraktek) dom.adminUjianPraktek.value = "";
+    if (dom.adminNilaiAkhirSemester) dom.adminNilaiAkhirSemester.value = "";
+    updateAdminAutoAveragePreview();
     dom.adminSaveBtn.textContent = "Simpan Data Nilai";
     dom.adminCancelEditBtn.classList.add("hidden");
+
+    if (focusName) {
+      focusAdminNameInput();
+    }
   }
 
   function handleAdminFormSubmit(e) {
@@ -987,20 +1340,53 @@
     }
 
     const kelas = dom.adminClass.value;
-    const formatif = Number(dom.adminFormatif.value);
-    const pts = Number(dom.adminPts.value);
-    const pas = Number(dom.adminPas.value);
+    const rawScores = [
+      dom.adminTugasKuis ? dom.adminTugasKuis.value : "",
+      dom.adminCatatan ? dom.adminCatatan.value : "",
+      dom.adminTugasKelompok ? dom.adminTugasKelompok.value : "",
+      dom.adminUjianPraktek ? dom.adminUjianPraktek.value : "",
+      dom.adminNilaiAkhirSemester ? dom.adminNilaiAkhirSemester.value : "",
+    ];
 
-    const scoresValid = [formatif, pts, pas].every((n) => Number.isFinite(n) && n >= 0 && n <= 100);
+    const numericScores = rawScores.map((v) => Number(v));
+    const scoresValid = numericScores.every((n) => Number.isFinite(n) && n >= 0 && n <= 100);
     if (!scoresValid) {
-      notify.error("Nilai Tidak Valid", "Nilai Formatif, PTS, dan PAS harus berupa angka antara 0 sampai 100.");
+      notify.error(
+        "Nilai Tidak Valid",
+        "Semua komponen nilai (Tugas/Kuis, Catatan, Tugas Kelompok, Ujian Praktek, Nilai Akhir Semester) harus berupa angka antara 0 sampai 100."
+      );
       return;
     }
+
+    const [tugasKuis, catatan, tugasKelompok, ujianPraktek, nilaiAkhirSemester] = numericScores;
+    const rataRata = calculateAverageScore({
+      tugasKuis,
+      catatan,
+      tugasKelompok,
+      ujianPraktek,
+      nilaiAkhirSemester,
+    });
+
+    const gradeFields = {
+      tugasKuis,
+      catatan,
+      tugasKelompok,
+      ujianPraktek,
+      nilaiAkhirSemester,
+      rataRata,
+      formatif: tugasKuis,
+      pts: tugasKelompok,
+      pas: nilaiAkhirSemester,
+    };
+
+    const onSaved = () => {
+      resetAdminForm(true);
+    };
 
     if (editId) {
       const prevItem = state.grades.find((g) => g.id === editId);
       const updated = state.grades.map((g) =>
-        g.id === editId ? { ...g, nama: validation.cleanName, kelas, formatif, pts, pas } : g
+        g.id === editId ? { ...g, nama: validation.cleanName, kelas, ...gradeFields } : g
       );
       const affectedClasses =
         prevItem && prevItem.kelas !== kelas ? [prevItem.kelas, kelas] : [kelas];
@@ -1009,19 +1395,15 @@
         getClassGradesRef(prevItem.kelas).child(editId).remove().catch(() => {});
       }
 
-      persistGrades(updated, "Nilai siswa diperbarui", affectedClasses);
-      resetAdminForm();
+      persistGrades(updated, "Nilai siswa diperbarui", affectedClasses, onSaved);
     } else {
       const newEntry = {
         id: `${kelas.toLowerCase().replace("-", "")}-${Date.now()}`,
         nama: validation.cleanName,
         kelas,
-        formatif,
-        pts,
-        pas,
+        ...gradeFields,
       };
-      persistGrades([...state.grades, newEntry], "Siswa baru ditambahkan", [kelas]);
-      resetAdminForm();
+      persistGrades([...state.grades, newEntry], "Siswa baru ditambahkan", [kelas], onSaved);
     }
   }
 
@@ -1044,6 +1426,37 @@
     dom.roleBtnStudent.addEventListener("click", () => switchGatekeeperRole("student"));
     dom.roleBtnAdmin.addEventListener("click", () => switchGatekeeperRole("admin"));
     dom.gatekeeperForm.addEventListener("submit", handleGatekeeperSubmit);
+
+    if (dom.gatekeeperName) {
+      dom.gatekeeperName.addEventListener("focus", () => {
+        if (state.role === "student") {
+          renderStudentNameSuggestions(dom.gatekeeperName.value);
+          autoSelectClassFromName(dom.gatekeeperName.value);
+        }
+      });
+
+      dom.gatekeeperName.addEventListener("input", () => {
+        if (state.role === "student") {
+          renderStudentNameSuggestions(dom.gatekeeperName.value);
+          autoSelectClassFromName(dom.gatekeeperName.value);
+        }
+      });
+
+      dom.gatekeeperName.addEventListener("blur", () => {
+        setTimeout(() => hideStudentNameSuggestions(), 150);
+      });
+    }
+
+    document.addEventListener("click", (ev) => {
+      if (!dom.studentNameSuggestions || !dom.gatekeeperName) return;
+      const target = ev.target;
+      if (
+        !dom.studentNameSuggestions.contains(target) &&
+        target !== dom.gatekeeperName
+      ) {
+        hideStudentNameSuggestions();
+      }
+    });
 
     dom.themeToggleBtn.addEventListener("click", () => {
       const isDarkNow = document.documentElement.classList.contains("dark");
@@ -1078,8 +1491,21 @@
     dom.rekapClassFilter.addEventListener("change", renderRekapKelas);
     dom.rekapSearchInput.addEventListener("input", renderRekapKelas);
 
+    const scoreInputs = [
+      dom.adminTugasKuis,
+      dom.adminCatatan,
+      dom.adminTugasKelompok,
+      dom.adminUjianPraktek,
+      dom.adminNilaiAkhirSemester,
+    ].filter(Boolean);
+
+    scoreInputs.forEach((inputEl) => {
+      inputEl.addEventListener("input", updateAdminAutoAveragePreview);
+      inputEl.addEventListener("change", updateAdminAutoAveragePreview);
+    });
+
     dom.adminForm.addEventListener("submit", handleAdminFormSubmit);
-    dom.adminCancelEditBtn.addEventListener("click", resetAdminForm);
+    dom.adminCancelEditBtn.addEventListener("click", () => resetAdminForm(true));
 
     dom.resetDemoDataBtn.addEventListener("click", () => {
       Swal.fire({
@@ -1092,8 +1518,12 @@
         cancelButtonText: "Batal",
       }).then((res) => {
         if (res.isConfirmed) {
-          resetAdminForm();
-          persistGrades([...window.INITIAL_STUDENT_GRADES], "Data contoh dipulihkan", AVAILABLE_CLASSES);
+          resetAdminForm(false);
+          persistGrades(
+            [...window.INITIAL_STUDENT_GRADES],
+            "Data contoh dipulihkan",
+            AVAILABLE_CLASSES
+          );
         }
       });
     });
@@ -1102,6 +1532,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
     bindEvents();
+    updateAdminAutoAveragePreview();
     navigateTo("beranda");
     initDataSync();
   });
