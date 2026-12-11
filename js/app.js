@@ -335,7 +335,6 @@
     }
   }
 
-
   const PERIOD_STORAGE_KEY = "portal_nilai_active_period_id_v1";
   const PERIOD_LIST_STORAGE_KEY = "portal_nilai_periods_list_v1";
 
@@ -436,11 +435,12 @@
     }
 
     renderPeriodManagerBar();
+    renderRekapKelas();
+    renderAdminTable();
     if (!options.silent) {
       notify.toast("info", `Periode aktif: ${target.label}`);
     }
   }
-
 
   function downloadCsvTemplate() {
     if (state.role !== "admin" || !state.isVerified) {
@@ -1715,7 +1715,6 @@
       .join("");
   }
 
-
   function triggerFileDownload(filename, content, mimeType) {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -2122,7 +2121,8 @@
     };
     reader.readAsText(file, "UTF-8");
   }
-\n  function ensureAdminControls() {
+
+  function ensureAdminControls() {
     if (!dom.adminTableBody) return;
     const tableEl = dom.adminTableBody.closest("table");
     const wrapperEl = tableEl ? tableEl.parentElement : null;
