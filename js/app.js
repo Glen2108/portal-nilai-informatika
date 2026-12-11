@@ -22,6 +22,8 @@
     dbRef: null,
     logoRef: null,
     rekapSortOrder: "NONE", // "NONE" | "ASC" | "DESC"
+    rekapPage: 1,
+    rekapPageSize: 10,
     adminPage: 1,
     adminPageSize: 10,
     adminClassFilter: "ALL",
@@ -143,8 +145,10 @@
     studentResultContainer: pickElement("student-result-container"),
     rekapClassFilter: pickElement("rekap-class-filter"),
     rekapSearchInput: pickElement("rekap-search-input"),
+    rekapPageSizeSelect: pickElement("rekap-page-size"),
     rekapStatsGrid: pickElement("rekap-stats-grid"),
     rekapTableBody: pickElement("rekap-table-body"),
+    rekapPaginationContainer: pickElement("rekap-pagination"),
     adminForm: pickElement("admin-grade-form"),
     adminEditId: pickElement("admin-edit-id"),
     adminName: pickElement("admin-student-name"),
@@ -1727,11 +1731,134 @@
       : "px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-slate-700 transition inline-flex items-center gap-1.5";
   }
 
+  function ensureRekapControls() {
+    if (!dom.rekapTableBody) return;
+    const tableEl = dom.rekapTableBody.closest("table");
+    const wrapperEl = tableEl ? tableEl.parentElement : null;
+    if (!wrapperEl || !wrapperEl.parentElement) return;
+    const hostEl = wrapperEl.parentElement;
+
+    if (!dom.rekapPageSizeSelect && dom.rekapClassFilter && dom.rekapClassFilter.parentElement) {
+      const pageSizeWrap = document.createElement("div");
+      pageSizeWrap.className = "flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300";
+      pageSizeWrap.innerHTML = `
+        <label for="rekap-page-size">Baris:</label>
+        <select
+          id="rekap-page-size"
+          class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="10" selected>10 / hal</option>
+          <option value="20">20 / hal</option>
+          <option value="50">50 / hal</option>
+        </select>
+      `;
+      dom.rekapClassFilter.parentElement.appendChild(pageSizeWrap);
+      dom.rekapPageSizeSelect = document.getElementById("rekap-page-size");
+      if (dom.rekapPageSizeSelect) {
+        dom.rekapPageSizeSelect.addEventListener("change", () => {
+          state.rekapPage = 1;
+          renderRekapKelas();
+        });
+      }
+    }
+
+    if (!dom.rekapPaginationContainer) {
+      let pager = document.getElementById("rekap-pagination");
+      if (!pager) {
+        pager = document.createElement("div");
+        pager.id = "rekap-pagination";
+        pager.className =
+          "mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs";
+        if (wrapperEl.nextSibling) {
+          hostEl.insertBefore(pager, wrapperEl.nextSibling);
+        } else {
+          hostEl.appendChild(pager);
+        }
+      }
+      dom.rekapPaginationContainer = pager;
+    }
+  }
+
+  function renderRekapPagination(totalItems, pageSize, currentPage, totalPages, startIdx, endIdx) {
+    if (!dom.rekapPaginationContainer) return;
+
+    if (totalItems === 0) {
+      dom.rekapPaginationContainer.innerHTML = `
+        <span class="text-slate-500 dark:text-slate-400 font-medium">Menampilkan 0 data</span>
+        <div></div>
+      `;
+      return;
+    }
+
+    const pageNumbers = getAdminPageNumbers(currentPage, totalPages);
+    const buttonsHtml = [];
+    let prevNum = 0;
+
+    pageNumbers.forEach((num) => {
+      if (prevNum && num - prevNum > 1) {
+        buttonsHtml.push(
+          `<span class="px-2 py-1 text-slate-400 dark:text-slate-500 font-bold">…</span>`
+        );
+      }
+      const isActive = num === currentPage;
+      buttonsHtml.push(`
+        <button
+          type="button"
+          data-rekap-page="${num}"
+          class="rekap-page-btn min-w-[2rem] px-2.5 py-1.5 rounded-xl font-bold transition ${
+            isActive
+              ? "bg-blue-700 text-white shadow-sm"
+              : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700"
+          }"
+        >
+          ${num}
+        </button>
+      `);
+      prevNum = num;
+    });
+
+    dom.rekapPaginationContainer.innerHTML = `
+      <div class="text-slate-600 dark:text-slate-300 font-medium">
+        Menampilkan <strong class="text-slate-900 dark:text-white">${startIdx + 1}–${endIdx}</strong> dari <strong class="text-slate-900 dark:text-white">${totalItems}</strong> siswa (Hal. ${currentPage}/${totalPages})
+      </div>
+      <div class="flex items-center flex-wrap gap-1.5">
+        <button
+          type="button"
+          data-rekap-page="${Math.max(1, currentPage - 1)}"
+          ${currentPage <= 1 ? "disabled" : ""}
+          class="rekap-page-btn px-3 py-1.5 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition"
+        >
+          Sebelumnya
+        </button>
+        ${buttonsHtml.join("")}
+        <button
+          type="button"
+          data-rekap-page="${Math.min(totalPages, currentPage + 1)}"
+          ${currentPage >= totalPages ? "disabled" : ""}
+          class="rekap-page-btn px-3 py-1.5 rounded-xl font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition"
+        >
+          Berikutnya
+        </button>
+      </div>
+    `;
+
+    dom.rekapPaginationContainer.querySelectorAll(".rekap-page-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextPage = Number(btn.dataset.rekapPage || 1);
+        if (Number.isFinite(nextPage) && nextPage >= 1 && nextPage <= totalPages && nextPage !== state.rekapPage) {
+          state.rekapPage = nextPage;
+          renderRekapKelas();
+        }
+      });
+    });
+  }
+
   function renderRekapKelas() {
     if (!dom.rekapTableBody || !dom.rekapStatsGrid) return;
 
     syncRekapClassLock();
     ensureRekapSortButton();
+    ensureRekapControls();
 
     const locked = isLockedStudentSession();
     const selectedClass = locked
@@ -1740,6 +1867,11 @@
         ? dom.rekapClassFilter.value
         : "ALL";
     const keyword = (dom.rekapSearchInput ? dom.rekapSearchInput.value : "").trim().toLowerCase();
+    const pageSize = Math.max(
+      1,
+      Number(dom.rekapPageSizeSelect ? dom.rekapPageSizeSelect.value : state.rekapPageSize) || 10
+    );
+    state.rekapPageSize = pageSize;
 
     const rawFiltered = state.grades.filter((item) => {
       const matchClass = selectedClass === "ALL" || item.kelas === selectedClass;
@@ -1786,10 +1918,19 @@
           </td>
         </tr>
       `;
+      renderRekapPagination(0, pageSize, 1, 1, 0, 0);
       return;
     }
 
-    dom.rekapTableBody.innerHTML = filtered
+    const totalPages = Math.max(1, Math.ceil(totalSiswa / pageSize));
+    if (state.rekapPage > totalPages) state.rekapPage = totalPages;
+    if (state.rekapPage < 1) state.rekapPage = 1;
+
+    const startIdx = (state.rekapPage - 1) * pageSize;
+    const endIdx = Math.min(totalSiswa, startIdx + pageSize);
+    const pagedItems = filtered.slice(startIdx, endIdx);
+
+    dom.rekapTableBody.innerHTML = pagedItems
       .map((item, idx) => {
         const kkm = window.KKM_BY_CLASS[item.kelas] || 75;
         const comp = normalizeGradeComponents(item);
@@ -1801,7 +1942,7 @@
           : "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200";
         return `
           <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
-            <td class="py-3 px-4 font-medium text-slate-500 dark:text-slate-400">${idx + 1}</td>
+            <td class="py-3 px-4 font-medium text-slate-500 dark:text-slate-400">${startIdx + idx + 1}</td>
             <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(item.nama)}</td>
             <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">${escapeHtml(item.kelas)}</span></td>
             <td class="py-3 px-4 text-center">${comp.tugasKuis}</td>
@@ -1818,6 +1959,8 @@
         `;
       })
       .join("");
+
+    renderRekapPagination(totalSiswa, pageSize, state.rekapPage, totalPages, startIdx, endIdx);
   }
 
   function triggerFileDownload(filename, content, mimeType) {
@@ -2774,8 +2917,14 @@
     }
 
     dom.logoUploadInput.addEventListener("change", handleLogoUpload);
-    dom.rekapClassFilter.addEventListener("change", renderRekapKelas);
-    dom.rekapSearchInput.addEventListener("input", renderRekapKelas);
+    dom.rekapClassFilter.addEventListener("change", () => {
+    state.rekapPage = 1;
+      renderRekapKelas();
+    });
+    dom.rekapSearchInput.addEventListener("input", () => {
+    state.rekapPage = 1;
+      renderRekapKelas();
+    });
 
     const scoreInputs = [
       dom.adminTugasKuis,
