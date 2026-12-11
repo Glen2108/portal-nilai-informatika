@@ -7,6 +7,7 @@
 
 (function () {
   const AVAILABLE_CLASSES = ["X-2", "XI-2", "XII-5"];
+  const REMEMBERED_STUDENT_KEY = "sman4_inf_2026_1_remembered_student_v1";
 
   const state = {
     grades: [],
@@ -63,6 +64,42 @@
       });
     },
   };
+
+  function saveRememberedStudent(name, className) {
+    const cleanName = String(name || "").trim().replace(/\s+/g, " ");
+    const cleanClass = String(className || "").trim();
+    if (!cleanName || !cleanClass) return;
+    try {
+      localStorage.setItem(
+        REMEMBERED_STUDENT_KEY,
+        JSON.stringify({ nama: cleanName, kelas: cleanClass })
+      );
+    } catch (_) {}
+  }
+
+  function loadRememberedStudent() {
+    try {
+      const raw = localStorage.getItem(REMEMBERED_STUDENT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.nama && parsed.kelas) {
+        return {
+          nama: String(parsed.nama).trim().replace(/\s+/g, " "),
+          kelas: String(parsed.kelas).trim(),
+        };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function hasRememberedStudentIdentity() {
+    return Boolean(
+      state.currentUserName &&
+        state.currentUserClass &&
+        window.KKM_BY_CLASS &&
+        window.KKM_BY_CLASS[state.currentUserClass]
+    );
+  }
 
   function pickElement(...ids) {
     for (const id of ids) {
@@ -675,11 +712,20 @@
   }
 
   function performQuickLogout(showNotice = true) {
+    const remembered =
+      state.role === "student" && state.currentUserName && state.currentUserClass
+        ? { nama: state.currentUserName, kelas: state.currentUserClass }
+        : loadRememberedStudent();
+
+    if (remembered) {
+      saveRememberedStudent(remembered.nama, remembered.kelas);
+    }
+
     const finishLogout = () => {
       state.isVerified = false;
       state.role = "student";
-      state.currentUserName = "";
-      state.currentUserClass = "";
+      state.currentUserName = remembered ? remembered.nama : "";
+      state.currentUserClass = remembered ? remembered.kelas : "";
       updateAdminVisibility(false);
       updateSessionUI();
       syncRekapClassLock();
@@ -689,7 +735,12 @@
       renderAllViews();
       openGatekeeper();
       if (showNotice) {
-        notify.toast("info", "Sesi diakhiri. Silakan verifikasi ulang.");
+        notify.toast(
+          "info",
+          remembered
+            ? "Sesi diakhiri. Identitas siswa tetap tersimpan dan terkunci."
+            : "Sesi diakhiri. Silakan verifikasi ulang."
+        );
       }
     };
 
@@ -824,10 +875,11 @@
       navigateTo("kelola-admin");
       renderAllViews();
     } else if (state.role === "admin" && state.isVerified) {
+      const remembered = loadRememberedStudent();
       state.isVerified = false;
       state.role = "student";
-      state.currentUserName = "";
-      state.currentUserClass = "";
+      state.currentUserName = remembered ? remembered.nama : "";
+      state.currentUserClass = remembered ? remembered.kelas : "";
       updateAdminVisibility(false);
       updateSessionUI();
       syncRekapClassLock();
@@ -839,6 +891,12 @@
   }
 
   function initDataSync() {
+    const rememberedInit = loadRememberedStudent();
+    if (rememberedInit && !state.isVerified && state.role !== "admin") {
+      state.currentUserName = rememberedInit.nama;
+      state.currentUserClass = rememberedInit.kelas;
+    }
+
     state.grades = loadLocalGrades();
 
     const savedLogo = localStorage.getItem(window.STORAGE_KEYS.LOGO);
@@ -949,8 +1007,9 @@
 
   function syncStudentClassFieldLock() {
     if (!dom.gatekeeperClass) return;
-    const sessionLocked = isStudentSessionLocked();
-    const shouldLockClass = sessionLocked || (autoFilledClassLocked && Boolean(dom.gatekeeperClass.value));
+    const lockedByIdentity = state.role === "student" && hasRememberedStudentIdentity();
+    const shouldLockClass =
+      lockedByIdentity || (autoFilledClassLocked && Boolean(dom.gatekeeperClass.value));
     dom.gatekeeperClass.disabled = shouldLockClass;
     dom.gatekeeperClass.classList.toggle("opacity-75", shouldLockClass);
     dom.gatekeeperClass.classList.toggle("cursor-not-allowed", shouldLockClass);
@@ -959,15 +1018,15 @@
   }
 
   function syncStudentGatekeeperLock() {
-    const locked = isStudentSessionLocked();
+    const lockedByIdentity = state.role === "student" && hasRememberedStudentIdentity();
     if (dom.gatekeeperName) {
-      dom.gatekeeperName.readOnly = locked;
-      dom.gatekeeperName.classList.toggle("opacity-75", locked);
-      dom.gatekeeperName.classList.toggle("cursor-not-allowed", locked);
-      dom.gatekeeperName.classList.toggle("bg-slate-100", locked);
+      dom.gatekeeperName.readOnly = lockedByIdentity;
+      dom.gatekeeperName.classList.toggle("opacity-75", lockedByIdentity);
+      dom.gatekeeperName.classList.toggle("cursor-not-allowed", lockedByIdentity);
+      dom.gatekeeperName.classList.toggle("bg-slate-100", lockedByIdentity);
     }
     syncStudentClassFieldLock();
-    if (locked) {
+    if (lockedByIdentity) {
       hideStudentNameSuggestions();
     }
   }
@@ -995,7 +1054,9 @@
   }
 
   function autoSelectClassFromName(rawName) {
-    if (!dom.gatekeeperClass || isStudentSessionLocked()) return null;
+    if (!dom.gatekeeperClass || isStudentSessionLocked() || hasRememberedStudentIdentity()) {
+      return null;
+    }
     const trimmed = String(rawName || "").trim();
     const matched = findMatchedRegisteredStudent(trimmed);
     if (matched && matched.kelas) {
@@ -1017,7 +1078,7 @@
 
   function renderStudentNameSuggestions(rawQuery = "") {
     if (!dom.studentNameSuggestions || state.role !== "student") return;
-    if (isStudentSessionLocked()) {
+    if (isStudentSessionLocked() || hasRememberedStudentIdentity()) {
       hideStudentNameSuggestions();
       return;
     }
@@ -1105,6 +1166,21 @@
     const isAdmin = nextRole === "admin";
     const roleCfg = getRoleConfig(nextRole);
 
+    if (!isAdmin) {
+      const remembered = loadRememberedStudent();
+      if (remembered && (!state.currentUserName || !state.currentUserClass)) {
+        state.currentUserName = remembered.nama;
+        state.currentUserClass = remembered.kelas;
+      }
+      if (dom.gatekeeperName && state.currentUserName) {
+        dom.gatekeeperName.value = state.currentUserName;
+      }
+      if (dom.gatekeeperClass && state.currentUserClass) {
+        dom.gatekeeperClass.value = state.currentUserClass;
+        autoFilledClassLocked = true;
+      }
+    }
+
     dom.roleBtnStudent.className = isAdmin
       ? "role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
       : "role-tab py-2.5 px-3 rounded-xl text-sm font-bold transition-all bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-sm";
@@ -1124,13 +1200,13 @@
     }
 
     syncStudentGatekeeperLock();
-    const studentLocked = !isAdmin && isStudentSessionLocked();
+    const studentLocked = !isAdmin && (isStudentSessionLocked() || hasRememberedStudentIdentity());
 
     if (dom.gatekeeperDescription) {
       dom.gatekeeperDescription.innerHTML = isAdmin
         ? "Masuk sebagai <strong class='text-amber-700 dark:text-amber-400'>Admin Guru</strong> cukup dengan mengisi <strong class='text-slate-900 dark:text-white'>Password</strong> saja (tanpa Nama Lengkap dan Pilihan Kelas)."
         : studentLocked
-          ? `Sesi siswa terkunci pada <strong class='text-slate-900 dark:text-white'>${escapeHtml(state.currentUserName)} (${escapeHtml(state.currentUserClass)})</strong>. Anda tidak dapat mengakses nama atau kelas lain; gunakan tombol <strong>Keluar / Ganti Sesi</strong> jika ingin berganti akun.`
+          ? `Identitas siswa tersimpan dan terkunci pada <strong class='text-slate-900 dark:text-white'>${escapeHtml(state.currentUserName)} (${escapeHtml(state.currentUserClass)})</strong>. Nama dan kelas tidak dapat diubah; klik <strong>Masuk ke Portal Nilai</strong> untuk melanjutkan.`
           : "Ketik atau pilih <strong class='text-slate-900 dark:text-white'>Nama Lengkap</strong> yang sudah diinput admin agar <strong class='text-slate-900 dark:text-white'>Pilihan Kelas</strong> terisi otomatis, lalu klik masuk.";
     }
 
@@ -1146,10 +1222,24 @@
 
   function openGatekeeper() {
     dom.gatekeeperOverlay.classList.remove("hidden");
-    const isActiveStudent = state.role === "student" && state.isVerified && Boolean(state.currentUserName);
-    dom.gatekeeperName.value = isActiveStudent ? state.currentUserName : "";
-    dom.gatekeeperClass.value = isActiveStudent ? state.currentUserClass : "";
-    autoFilledClassLocked = Boolean(isActiveStudent && state.currentUserClass);
+    const remembered = loadRememberedStudent();
+    const targetName =
+      state.role === "admin"
+        ? ""
+        : state.currentUserName || (remembered ? remembered.nama : "");
+    const targetClass =
+      state.role === "admin"
+        ? ""
+        : state.currentUserClass || (remembered ? remembered.kelas : "");
+
+    if (state.role !== "admin" && targetName && targetClass) {
+      state.currentUserName = targetName;
+      state.currentUserClass = targetClass;
+    }
+
+    dom.gatekeeperName.value = targetName;
+    dom.gatekeeperClass.value = targetClass;
+    autoFilledClassLocked = Boolean(targetClass);
     dom.gatekeeperPassword.value = "";
     switchGatekeeperRole(state.role || "student");
   }
@@ -1242,13 +1332,26 @@
       return;
     }
 
-    if (isStudentSessionLocked()) {
-      dom.gatekeeperName.value = state.currentUserName;
-      dom.gatekeeperClass.value = state.currentUserClass;
+    const remembered = loadRememberedStudent();
+    const lockedName = state.currentUserName || (remembered ? remembered.nama : "");
+    const lockedClass = state.currentUserClass || (remembered ? remembered.kelas : "");
+
+    if (lockedName && lockedClass) {
+      state.currentUserName = lockedName;
+      state.currentUserClass = lockedClass;
+      state.isVerified = true;
+      saveRememberedStudent(lockedName, lockedClass);
+      dom.gatekeeperName.value = lockedName;
+      dom.gatekeeperClass.value = lockedClass;
+      syncStudentGatekeeperLock();
+      updateAdminVisibility(false);
+      updateSessionUI();
+      syncRekapClassLock();
+      attachGradesListeners();
       closeGatekeeper();
       navigateTo("beranda");
       renderAllViews();
-      notify.toast("info", `Sesi aktif terkunci untuk ${state.currentUserName} (${state.currentUserClass}).`);
+      notify.toast("info", `Masuk sebagai ${lockedName} (${lockedClass}).`);
       return;
     }
 
@@ -1295,6 +1398,8 @@
     state.currentUserName = registeredEntry.nama || validation.cleanName;
     state.currentUserClass = finalClass;
     state.isVerified = true;
+    saveRememberedStudent(state.currentUserName, state.currentUserClass);
+    syncStudentGatekeeperLock();
     updateAdminVisibility(false);
     updateSessionUI();
     syncRekapClassLock();
@@ -2593,14 +2698,14 @@
 
     if (dom.gatekeeperName) {
       dom.gatekeeperName.addEventListener("focus", () => {
-        if (state.role === "student" && !isStudentSessionLocked()) {
+        if (state.role === "student" && !isStudentSessionLocked() && !hasRememberedStudentIdentity()) {
           renderStudentNameSuggestions(dom.gatekeeperName.value);
           autoSelectClassFromName(dom.gatekeeperName.value);
         }
       });
 
       dom.gatekeeperName.addEventListener("input", () => {
-        if (state.role === "student" && !isStudentSessionLocked()) {
+        if (state.role === "student" && !isStudentSessionLocked() && !hasRememberedStudentIdentity()) {
           renderStudentNameSuggestions(dom.gatekeeperName.value);
           autoSelectClassFromName(dom.gatekeeperName.value);
         }
@@ -2653,7 +2758,7 @@
 
     if (dom.gatekeeperClass) {
       dom.gatekeeperClass.addEventListener("change", () => {
-        if (state.role === "student" && !isStudentSessionLocked()) {
+        if (state.role === "student" && !isStudentSessionLocked() && !hasRememberedStudentIdentity()) {
           if (dom.gatekeeperName && dom.gatekeeperName.value.trim()) {
             const exactInClass = findMatchedRegisteredStudent(
               dom.gatekeeperName.value,
