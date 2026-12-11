@@ -1730,11 +1730,8 @@
 
   function escapeCsvCell(value) {
     const str = String(value ?? "");
-    const neutralized = /^[=+\-@	
-]/.test(str) ? `'${str}` : str;
-    if (/[",
-
-]/.test(neutralized)) {
+    const neutralized = /^[=+\-@\t\r\n]/.test(str) ? `'${str}` : str;
+    if (/[",\r\n]/.test(neutralized)) {
       return `"${neutralized.replace(/"/g, '""')}"`;
     }
     return neutralized;
