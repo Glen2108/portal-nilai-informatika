@@ -20,10 +20,12 @@
     auth: null,
     dbRef: null,
     logoRef: null,
+    rekapSortOrder: "NONE", // "NONE" | "ASC" | "DESC"
     adminPage: 1,
     adminPageSize: 10,
     adminClassFilter: "ALL",
     adminSearchQuery: "",
+    adminSortOrder: "NONE", // "NONE" | "ASC" | "DESC"
   };
 
   let authInitResolved = false;
@@ -144,6 +146,32 @@
     adminPaginationContainer: pickElement("admin-pagination"),
     resetDemoDataBtn: pickElement("reset-demo-data-btn"),
   };
+
+  function sortStudentsByName(list, sortOrder = "NONE") {
+    if (sortOrder !== "ASC" && sortOrder !== "DESC") return list;
+    const dir = sortOrder === "ASC" ? 1 : -1;
+    return [...list].sort((a, b) => {
+      const nameA = String((a && a.nama) || "").trim();
+      const nameB = String((b && b.nama) || "").trim();
+      const cmp = nameA.localeCompare(nameB, "id", { sensitivity: "base" });
+      if (cmp !== 0) return cmp * dir;
+      return String((a && a.kelas) || "").localeCompare(String((b && b.kelas) || ""), "id", {
+        sensitivity: "base",
+      });
+    });
+  }
+
+  function getSortLabelText(sortOrder) {
+    if (sortOrder === "ASC") return "Sort: A–Z";
+    if (sortOrder === "DESC") return "Sort: Z–A";
+    return "Sort: A–Z";
+  }
+
+  function nextSortOrder(currentOrder) {
+    if (currentOrder === "ASC") return "DESC";
+    if (currentOrder === "DESC") return "NONE";
+    return "ASC";
+  }
 
   function toNumberOrZero(val) {
     if (val === "" || val === null || val === undefined) return 0;
@@ -307,9 +335,279 @@
     }
   }
 
+
+  const PERIOD_STORAGE_KEY = "portal_nilai_active_period_id_v1";
+  const PERIOD_LIST_STORAGE_KEY = "portal_nilai_periods_list_v1";
+
+  const DEFAULT_PERIODS = [
+    {
+      id: "2026_2027_ganjil",
+      label: "Semester Ganjil TA 2026/2027",
+      dbPath: "portal_nilai_informatika/periods/2026_2027_ganjil/grades",
+      logoPath: "portal_nilai_informatika/periods/2026_2027_ganjil/logo",
+    },
+    {
+      id: "2026_2027_genap",
+      label: "Semester Genap TA 2026/2027",
+      dbPath: "portal_nilai_informatika/periods/2026_2027_genap/grades",
+      logoPath: "portal_nilai_informatika/periods/2026_2027_genap/logo",
+    },
+    {
+      id: "2027_2028_ganjil",
+      label: "Semester Ganjil TA 2027/2028",
+      dbPath: "portal_nilai_informatika/periods/2027_2028_ganjil/grades",
+      logoPath: "portal_nilai_informatika/periods/2027_2028_ganjil/logo",
+    },
+  ];
+
+  function sanitizePeriodId(raw) {
+    return String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+  }
+
+  function loadPeriodsCatalog() {
+    try {
+      const raw = localStorage.getItem(PERIOD_LIST_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter((p) => p && p.id && p.label && p.dbPath);
+        }
+      }
+    } catch (_) {}
+    localStorage.setItem(PERIOD_LIST_STORAGE_KEY, JSON.stringify(DEFAULT_PERIODS));
+    return [...DEFAULT_PERIODS];
+  }
+
+  function savePeriodsCatalog(list) {
+    localStorage.setItem(PERIOD_LIST_STORAGE_KEY, JSON.stringify(list));
+  }
+
+  function getActivePeriod() {
+    const catalog = loadPeriodsCatalog();
+    const savedId = localStorage.getItem(PERIOD_STORAGE_KEY) || "2026_2027_ganjil";
+    return catalog.find((p) => p.id === savedId) || catalog[0] || DEFAULT_PERIODS[0];
+  }
+
+  function getPeriodGradesStorageKey(periodId) {
+    const baseKey = (window.STORAGE_KEYS && window.STORAGE_KEYS.GRADES) || "portal_nilai_grades_v1";
+    return `${baseKey}__${periodId}`;
+  }
+
+  function getActiveDbBasePath() {
+    const period = getActivePeriod();
+    if (period && period.dbPath) return String(period.dbPath).replace(/\/+$/, "");
+    return String(window.FIREBASE_DB_PATH || "portal_nilai_informatika/grades").replace(/\/+$/, "");
+  }
+
+  function getActiveLogoPath() {
+    const period = getActivePeriod();
+    if (period && period.logoPath) return String(period.logoPath).replace(/\/+$/, "");
+    return String(window.FIREBASE_LOGO_PATH || "portal_nilai_informatika/logo").replace(/\/+$/, "");
+  }
+
+  function switchActivePeriod(nextPeriodId, options = {}) {
+    const catalog = loadPeriodsCatalog();
+    const target = catalog.find((p) => p.id === nextPeriodId);
+    if (!target) return;
+
+    localStorage.setItem(PERIOD_STORAGE_KEY, target.id);
+    if (state.firebaseReady && typeof window.firebase !== "undefined") {
+      const db = window.firebase.database();
+      state.dbRef = db.ref(getActiveDbBasePath());
+      if (state.logoRef && typeof state.logoRef.off === "function") {
+        state.logoRef.off("value");
+      }
+      state.logoRef = db.ref(getActiveLogoPath());
+      state.logoRef.on("value", (snapshot) => {
+        const logoData = snapshot.val();
+        if (typeof logoData === "string" && logoData.startsWith("data:image/")) {
+          applyLogoImage(logoData);
+          localStorage.setItem(window.STORAGE_KEYS.LOGO, logoData);
+        }
+      });
+      attachGradesListeners();
+    } else {
+      state.grades = loadLocalGrades();
+      renderAllViews();
+    }
+
+    renderPeriodManagerBar();
+    if (!options.silent) {
+      notify.toast("info", `Periode aktif: ${target.label}`);
+    }
+  }
+
+
+  function downloadCsvTemplate() {
+    if (state.role !== "admin" || !state.isVerified) {
+      notify.error("Akses Ditolak", "Hanya Admin Guru yang dapat mengunduh template CSV.");
+      return;
+    }
+    const headers = [
+      "Nama Siswa",
+      "Kelas",
+      "Tugas/Kuis",
+      "Catatan",
+      "Tugas Kelompok",
+      "Ujian Praktek",
+      "Nilai Akhir Semester",
+    ];
+    const sampleRows = [
+      ["Contoh Siswa Satu", "X-2", 85, 84, 86, 88, 87],
+      ["Contoh Siswa Dua", "XI-2", 80, 82, 79, 85, 84],
+    ];
+    const csvLines = [
+      headers.map(escapeCsvCell).join(","),
+      ...sampleRows.map((r) => r.map(escapeCsvCell).join(",")),
+    ];
+    const filename = "template-impor-nilai-informatika.csv";
+    triggerFileDownload(filename, "\uFEFF" + csvLines.join("\n"), "text/csv;charset=utf-8;");
+    notify.success("Template CSV Diunduh", `File ${filename} siap diisi dan diimpor kembali.`);
+  }
+
+  function printStudentGradeCard() {
+    window.print();
+  }
+
+  function renderPeriodManagerBar() {
+    if (!dom.adminTableBody) return;
+    const tableEl = dom.adminTableBody.closest("table");
+    const wrapperEl = tableEl ? tableEl.parentElement : null;
+    if (!wrapperEl || !wrapperEl.parentElement) return;
+    const hostEl = wrapperEl.parentElement;
+
+    let bar = document.getElementById("admin-period-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "admin-period-bar";
+      bar.className =
+        "mb-4 p-3.5 rounded-2xl bg-blue-50/70 dark:bg-slate-800/70 border border-blue-200/80 dark:border-slate-700 flex flex-col lg:flex-row lg:items-center justify-between gap-3";
+      const toolbar = document.getElementById("admin-table-toolbar");
+      if (toolbar && toolbar.parentElement === hostEl) {
+        hostEl.insertBefore(bar, toolbar);
+      } else {
+        hostEl.insertBefore(bar, wrapperEl);
+      }
+    }
+
+    const catalog = loadPeriodsCatalog();
+    const activePeriod = getActivePeriod();
+
+    bar.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <span class="text-xs font-extrabold uppercase tracking-wide text-blue-800 dark:text-blue-300">
+          Periode Aktif:
+        </span>
+        <select
+          id="admin-period-select"
+          class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-600 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          ${catalog
+            .map(
+              (p) =>
+                `<option value="${escapeHtml(p.id)}" ${p.id === activePeriod.id ? "selected" : ""}>${escapeHtml(p.label)}</option>`
+            )
+            .join("")}
+        </select>
+        <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-xs" title="${escapeHtml(getActiveDbBasePath())}">
+          Path: ${escapeHtml(getActiveDbBasePath())}
+        </span>
+      </div>
+      <div class="flex items-center flex-wrap gap-2">
+        <button
+          type="button"
+          id="admin-download-template-btn"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+        >
+          Unduh Template CSV
+        </button>
+        <button
+          type="button"
+          id="admin-add-period-btn"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white transition"
+        >
+          + Tambah Semester / TA Baru
+        </button>
+      </div>
+    `;
+
+    const selectEl = document.getElementById("admin-period-select");
+    if (selectEl) {
+      selectEl.onchange = () => {
+        state.adminPage = 1;
+        switchActivePeriod(selectEl.value);
+      };
+    }
+
+    const tplBtn = document.getElementById("admin-download-template-btn");
+    if (tplBtn) {
+      tplBtn.onclick = downloadCsvTemplate;
+    }
+    const addBtn = document.getElementById("admin-add-period-btn");
+    if (addBtn) {
+      addBtn.onclick = () => {
+        if (!window.Swal) return;
+        Swal.fire({
+          title: "Tambah Periode Semester / TA Baru",
+          html: `
+            <div class="text-left space-y-3 mt-2">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Label Periode</label>
+                <input id="swal-period-label" type="text" placeholder="Contoh: Semester Genap TA 2027/2028" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Kode Path (huruf kecil, angka, underscore)</label>
+                <input id="swal-period-code" type="text" placeholder="Contoh: 2027_2028_genap" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900" />
+              </div>
+            </div>
+          `,
+          showCancelButton: true,
+          confirmButtonColor: "#1d4ed8",
+          confirmButtonText: "Simpan & Aktifkan",
+          cancelButtonText: "Batal",
+          preConfirm: () => {
+            const labelVal = String(document.getElementById("swal-period-label")?.value || "").trim();
+            const rawCode = String(document.getElementById("swal-period-code")?.value || "").trim();
+            const codeVal = sanitizePeriodId(rawCode || labelVal);
+            if (!labelVal) {
+              Swal.showValidationMessage("Label periode wajib diisi.");
+              return false;
+            }
+            if (!codeVal) {
+              Swal.showValidationMessage("Kode path periode tidak valid.");
+              return false;
+            }
+            return { label: labelVal, id: codeVal };
+          },
+        }).then((res) => {
+          if (!res.isConfirmed || !res.value) return;
+          const currentList = loadPeriodsCatalog();
+          const exists = currentList.find((item) => item.id === res.value.id);
+          const newPeriod = exists || {
+            id: res.value.id,
+            label: res.value.label,
+            dbPath: `portal_nilai_informatika/periods/${res.value.id}/grades`,
+            logoPath: `portal_nilai_informatika/periods/${res.value.id}/logo`,
+          };
+          if (!exists) {
+            currentList.push(newPeriod);
+            savePeriodsCatalog(currentList);
+          }
+          state.adminPage = 1;
+          switchActivePeriod(newPeriod.id);
+          notify.success("Periode Aktif Diperbarui", `Data kini terpisah di periode: ${newPeriod.label}`);
+        });
+      };
+    }
+  }
+
   function getClassGradesRef(className) {
     const db = window.firebase.database();
-    const basePath = String(window.FIREBASE_DB_PATH || "").replace(/\/+$/, "");
+    const basePath = getActiveDbBasePath();
     return db.ref(`${basePath}/${className}`);
   }
 
@@ -423,22 +721,40 @@
   }
 
   function saveLocalGrades(list) {
-    localStorage.setItem(window.STORAGE_KEYS.GRADES, JSON.stringify(list));
+    const period = getActivePeriod();
+    const key = getPeriodGradesStorageKey(period.id);
+    localStorage.setItem(key, JSON.stringify(list));
   }
 
   function loadLocalGrades() {
+    const period = getActivePeriod();
+    const key = getPeriodGradesStorageKey(period.id);
     try {
-      const raw = localStorage.getItem(window.STORAGE_KEYS.GRADES);
+      const raw = localStorage.getItem(key);
       if (raw !== null) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;
       }
     } catch (_) {}
-    const seeded = Array.isArray(window.INITIAL_STUDENT_GRADES)
-      ? [...window.INITIAL_STUDENT_GRADES]
-      : [];
-    saveLocalGrades(seeded);
-    return seeded;
+    if (period.id === "2026_2027_ganjil") {
+      try {
+        const legacyRaw = localStorage.getItem(window.STORAGE_KEYS.GRADES);
+        if (legacyRaw !== null) {
+          const parsedLegacy = JSON.parse(legacyRaw);
+          if (Array.isArray(parsedLegacy)) {
+            localStorage.setItem(key, JSON.stringify(parsedLegacy));
+            return parsedLegacy;
+          }
+        }
+      } catch (_) {}
+      const seeded = Array.isArray(window.INITIAL_STUDENT_GRADES)
+        ? [...window.INITIAL_STUDENT_GRADES]
+        : [];
+      saveLocalGrades(seeded);
+      return seeded;
+    }
+    saveLocalGrades([]);
+    return [];
   }
 
   function persistGrades(
@@ -545,8 +861,8 @@
       }
 
       const db = window.firebase.database();
-      state.dbRef = db.ref(window.FIREBASE_DB_PATH);
-      state.logoRef = db.ref(window.FIREBASE_LOGO_PATH);
+      state.dbRef = db.ref(getActiveDbBasePath());
+      state.logoRef = db.ref(getActiveLogoPath());
       state.firebaseReady = true;
       setSyncBadge(true);
 
@@ -629,6 +945,19 @@
     );
   }
 
+  let autoFilledClassLocked = false;
+
+  function syncStudentClassFieldLock() {
+    if (!dom.gatekeeperClass) return;
+    const sessionLocked = isStudentSessionLocked();
+    const shouldLockClass = sessionLocked || (autoFilledClassLocked && Boolean(dom.gatekeeperClass.value));
+    dom.gatekeeperClass.disabled = shouldLockClass;
+    dom.gatekeeperClass.classList.toggle("opacity-75", shouldLockClass);
+    dom.gatekeeperClass.classList.toggle("cursor-not-allowed", shouldLockClass);
+    dom.gatekeeperClass.classList.toggle("bg-slate-100", shouldLockClass);
+    dom.gatekeeperClass.classList.toggle("dark:bg-slate-800/60", shouldLockClass);
+  }
+
   function syncStudentGatekeeperLock() {
     const locked = isStudentSessionLocked();
     if (dom.gatekeeperName) {
@@ -637,11 +966,7 @@
       dom.gatekeeperName.classList.toggle("cursor-not-allowed", locked);
       dom.gatekeeperName.classList.toggle("bg-slate-100", locked);
     }
-    if (dom.gatekeeperClass) {
-      dom.gatekeeperClass.disabled = locked;
-      dom.gatekeeperClass.classList.toggle("opacity-75", locked);
-      dom.gatekeeperClass.classList.toggle("cursor-not-allowed", locked);
-    }
+    syncStudentClassFieldLock();
     if (locked) {
       hideStudentNameSuggestions();
     }
@@ -671,15 +996,17 @@
 
   function autoSelectClassFromName(rawName) {
     if (!dom.gatekeeperClass || isStudentSessionLocked()) return null;
-    const chosenClass = dom.gatekeeperClass.value;
-    if (chosenClass) {
-      return findMatchedRegisteredStudent(rawName, chosenClass);
-    }
-    const matched = findMatchedRegisteredStudent(rawName);
+    const trimmed = String(rawName || "").trim();
+    const matched = findMatchedRegisteredStudent(trimmed);
     if (matched && matched.kelas) {
       dom.gatekeeperClass.value = matched.kelas;
+      autoFilledClassLocked = true;
+      syncStudentClassFieldLock();
       return matched;
     }
+    autoFilledClassLocked = false;
+    dom.gatekeeperClass.value = "";
+    syncStudentClassFieldLock();
     return null;
   }
 
@@ -695,16 +1022,20 @@
       return;
     }
 
-    const selectedClass = dom.gatekeeperClass ? String(dom.gatekeeperClass.value || "").trim() : "";
     const queryText = String(rawQuery || "").trim().toLowerCase().replace(/\s+/g, " ");
     const queryKey = window.normalizeNameKey(rawQuery);
+    const letterCount = queryKey.replace(/[^a-z]/g, "").length;
+
+    if (letterCount < 3 || queryText.length < 3) {
+      hideStudentNameSuggestions();
+      return;
+    }
 
     const uniqueByName = [];
     const seenKeys = new Set();
 
     state.grades.forEach((item) => {
       if (!item || !item.nama) return;
-      if (selectedClass && item.kelas !== selectedClass) return;
       const key = `${window.normalizeNameKey(item.nama)}::${item.kelas || ""}`;
       if (seenKeys.has(key)) return;
       seenKeys.add(key);
@@ -713,7 +1044,6 @@
 
     const matches = uniqueByName
       .filter((item) => {
-        if (!queryText && !queryKey) return true;
         const itemLower = String(item.nama || "").toLowerCase();
         const itemKey = window.normalizeNameKey(item.nama);
         return (
@@ -724,9 +1054,7 @@
       .slice(0, 6);
 
     if (matches.length === 0) {
-      const emptyMsg = selectedClass
-        ? `Nama tidak ditemukan di kelas <strong>${escapeHtml(selectedClass)}</strong>. Pastikan kelas sesuai atau hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> (WA: 085242917488).`
-        : `Nama tidak ditemukan pada data admin. Hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> (WA: 085242917488).`;
+      const emptyMsg = `Nama tidak ditemukan pada data admin. Hubungi guru mapel <strong>Glendy A. Taawoeda,S.Pd</strong> (WA: 085242917488).`;
       dom.studentNameSuggestions.innerHTML = `
         <div class="px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30">
           ${emptyMsg}
@@ -762,7 +1090,11 @@
         const chosenName = btn.dataset.suggestName || "";
         const chosenClass = btn.dataset.suggestClass || "";
         if (dom.gatekeeperName) dom.gatekeeperName.value = chosenName;
-        if (dom.gatekeeperClass && chosenClass) dom.gatekeeperClass.value = chosenClass;
+        if (dom.gatekeeperClass && chosenClass) {
+          dom.gatekeeperClass.value = chosenClass;
+          autoFilledClassLocked = true;
+          syncStudentClassFieldLock();
+        }
         hideStudentNameSuggestions();
       });
     });
@@ -817,6 +1149,7 @@
     const isActiveStudent = state.role === "student" && state.isVerified && Boolean(state.currentUserName);
     dom.gatekeeperName.value = isActiveStudent ? state.currentUserName : "";
     dom.gatekeeperClass.value = isActiveStudent ? state.currentUserClass : "";
+    autoFilledClassLocked = Boolean(isActiveStudent && state.currentUserClass);
     dom.gatekeeperPassword.value = "";
     switchGatekeeperRole(state.role || "student");
   }
@@ -1183,7 +1516,7 @@
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
           <div>
             <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-              Kartu Hasil Nilai Semester Ganjil 2026/2027
+              Kartu Hasil Nilai — ${escapeHtml(getActivePeriod().label)}
             </span>
             <h3 class="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">${escapeHtml(matched.nama)}</h3>
             <p class="text-sm text-slate-500 dark:text-slate-400">
@@ -1191,7 +1524,7 @@
             </p>
           </div>
 
-          <div class="flex items-center gap-3">
+          <div class="flex items-center flex-wrap gap-2.5">
             <span class="px-4 py-2 rounded-2xl text-sm font-extrabold ${
               isPassed
                 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
@@ -1199,6 +1532,13 @@
             }">
               ${statusBadgeText}
             </span>
+            <button
+              type="button"
+              id="student-print-card-btn"
+              class="px-3.5 py-2 rounded-2xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-slate-700 transition"
+            >
+              Cetak / Simpan PDF
+            </button>
           </div>
         </div>
 
@@ -1248,12 +1588,45 @@
         </div>
       </div>
     `;
+    const printBtn = document.getElementById("student-print-card-btn");
+    if (printBtn) {
+      printBtn.addEventListener("click", printStudentGradeCard);
+    }
+  }
+
+  function ensureRekapSortButton() {
+    if (!dom.rekapClassFilter || !dom.rekapClassFilter.parentElement) return;
+    let sortBtn = document.getElementById("rekap-sort-az-btn");
+    if (!sortBtn) {
+      sortBtn = document.createElement("button");
+      sortBtn.type = "button";
+      sortBtn.id = "rekap-sort-az-btn";
+      sortBtn.className =
+        "px-3.5 py-2 rounded-xl text-sm font-bold border transition inline-flex items-center gap-1.5";
+      sortBtn.addEventListener("click", () => {
+        state.rekapSortOrder = nextSortOrder(state.rekapSortOrder);
+        renderRekapKelas();
+      });
+      dom.rekapClassFilter.parentElement.insertBefore(sortBtn, dom.rekapClassFilter);
+    }
+    const isActive = state.rekapSortOrder === "ASC" || state.rekapSortOrder === "DESC";
+    sortBtn.textContent = getSortLabelText(state.rekapSortOrder);
+    sortBtn.title =
+      state.rekapSortOrder === "ASC"
+        ? "Urutan Nama A-Z aktif (klik untuk Z-A)"
+        : state.rekapSortOrder === "DESC"
+          ? "Urutan Nama Z-A aktif (klik untuk urutan normal)"
+          : "Urutkan Nama Siswa A-Z";
+    sortBtn.className = isActive
+      ? "px-3.5 py-2 rounded-xl text-sm font-bold bg-blue-700 text-white border border-blue-700 shadow-sm hover:bg-blue-800 transition inline-flex items-center gap-1.5"
+      : "px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-slate-700 transition inline-flex items-center gap-1.5";
   }
 
   function renderRekapKelas() {
     if (!dom.rekapTableBody || !dom.rekapStatsGrid) return;
 
     syncRekapClassLock();
+    ensureRekapSortButton();
 
     const locked = isLockedStudentSession();
     const selectedClass = locked
@@ -1263,11 +1636,12 @@
         : "ALL";
     const keyword = (dom.rekapSearchInput ? dom.rekapSearchInput.value : "").trim().toLowerCase();
 
-    const filtered = state.grades.filter((item) => {
+    const rawFiltered = state.grades.filter((item) => {
       const matchClass = selectedClass === "ALL" || item.kelas === selectedClass;
       const matchName = !keyword || String(item.nama || "").toLowerCase().includes(keyword);
       return matchClass && matchName;
     });
+    const filtered = sortStudentsByName(rawFiltered, state.rekapSortOrder);
 
     const totalSiswa = filtered.length;
     const scores = filtered.map((s) => calculateAverageScore(s));
@@ -1341,7 +1715,417 @@
       .join("");
   }
 
-  function ensureAdminControls() {
+
+  function triggerFileDownload(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function escapeCsvCell(value) {
+    const str = String(value ?? "");
+    const neutralized = /^[=+\-@	
+]/.test(str) ? `'${str}` : str;
+    if (/[",
+
+]/.test(neutralized)) {
+      return `"${neutralized.replace(/"/g, '""')}"`;
+    }
+    return neutralized;
+  }
+
+  function getExportScopeRows() {
+    const selectedClass = dom.adminClassFilter ? dom.adminClassFilter.value : state.adminClassFilter || "ALL";
+    const keyword = (dom.adminSearchInput ? dom.adminSearchInput.value : state.adminSearchQuery || "")
+      .trim()
+      .toLowerCase();
+    const filtered = state.grades.filter((item) => {
+      const matchClass = selectedClass === "ALL" || item.kelas === selectedClass;
+      const matchName = !keyword || String(item.nama || "").toLowerCase().includes(keyword);
+      return matchClass && matchName;
+    });
+    return sortStudentsByName(filtered, state.adminSortOrder);
+  }
+
+  function buildArchiveStamp() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function exportGradesToCsv() {
+    if (state.role !== "admin" || !state.isVerified) {
+      notify.error("Akses Ditolak", "Hanya Admin Guru yang dapat mengekspor arsip nilai.");
+      return;
+    }
+    const rows = getExportScopeRows();
+    if (rows.length === 0) {
+      notify.error("Data Kosong", "Tidak ada data nilai pada filter saat ini untuk diekspor.");
+      return;
+    }
+
+    const headers = [
+      "ID",
+      "Nama Siswa",
+      "Kelas",
+      "Tugas/Kuis",
+      "Catatan",
+      "Tugas Kelompok",
+      "Ujian Praktek",
+      "Nilai Akhir Semester",
+      "Rata-Rata",
+      "KKM",
+      "Status",
+    ];
+
+    const lines = [
+      headers.map(escapeCsvCell).join(","),
+      ...rows.map((item) => {
+        const comp = normalizeGradeComponents(item);
+        const avg = calculateAverageScore(comp);
+        const kkm = (window.KKM_BY_CLASS && window.KKM_BY_CLASS[item.kelas]) || 75;
+        const status = avg >= kkm ? "Tuntas" : "Belum Tuntas";
+        return [
+          item.id || "",
+          item.nama || "",
+          item.kelas || "",
+          comp.tugasKuis,
+          comp.catatan,
+          comp.tugasKelompok,
+          comp.ujianPraktek,
+          comp.nilaiAkhirSemester,
+          avg.toFixed(1),
+          kkm,
+          status,
+        ]
+          .map(escapeCsvCell)
+          .join(",");
+      }),
+    ];
+
+    const scopeLabel =
+      dom.adminClassFilter && dom.adminClassFilter.value !== "ALL"
+        ? dom.adminClassFilter.value
+        : "Semua-Kelas";
+    const activePeriodCsv = getActivePeriod();
+    const filename = `arsip-nilai-informatika-${activePeriodCsv.id}-${scopeLabel}-${buildArchiveStamp()}.csv`;
+    triggerFileDownload(filename, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8;");
+    notify.success("Ekspor CSV Berhasil", `File ${filename} (${rows.length} siswa) berhasil diunduh.`);
+  }
+
+  function exportGradesToJson() {
+    if (state.role !== "admin" || !state.isVerified) {
+      notify.error("Akses Ditolak", "Hanya Admin Guru yang dapat mengekspor arsip nilai.");
+      return;
+    }
+    const rows = getExportScopeRows();
+    if (rows.length === 0) {
+      notify.error("Data Kosong", "Tidak ada data nilai pada filter saat ini untuk diekspor.");
+      return;
+    }
+
+    const normalizedRows = rows.map((item) => {
+      const comp = normalizeGradeComponents(item);
+      const rataRata = calculateAverageScore(comp);
+      return {
+        id: item.id || `${String(item.kelas || "x2").toLowerCase().replace("-", "")}-${Date.now()}`,
+        nama: String(item.nama || "").trim(),
+        kelas: item.kelas,
+        tugasKuis: comp.tugasKuis,
+        catatan: comp.catatan,
+        tugasKelompok: comp.tugasKelompok,
+        ujianPraktek: comp.ujianPraktek,
+        nilaiAkhirSemester: comp.nilaiAkhirSemester,
+        rataRata,
+        formatif: comp.tugasKuis,
+        pts: comp.tugasKelompok,
+        pas: comp.nilaiAkhirSemester,
+      };
+    });
+
+    const scopeLabel =
+      dom.adminClassFilter && dom.adminClassFilter.value !== "ALL"
+        ? dom.adminClassFilter.value
+        : "Semua-Kelas";
+    const activePeriodJson = getActivePeriod();
+    const payload = {
+      sekolah: "SMA Negeri 4 Manado",
+      mataPelajaran: "Informatika",
+      periodeId: activePeriodJson.id,
+      periode: activePeriodJson.label,
+      exportedAt: new Date().toISOString(),
+      filterKelas: scopeLabel,
+      totalData: normalizedRows.length,
+      grades: normalizedRows,
+    };
+
+    const filename = `arsip-nilai-informatika-${activePeriodJson.id}-${scopeLabel}-${buildArchiveStamp()}.json`;
+    triggerFileDownload(filename, JSON.stringify(payload, null, 2), "application/json;charset=utf-8;");
+    notify.success("Ekspor JSON Berhasil", `File ${filename} (${normalizedRows.length} siswa) berhasil diunduh.`);
+  }
+
+  function parseCsvRow(line, delimiter = ",") {
+    const result = [];
+    let current = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      const next = line[i + 1];
+      if (ch === '"') {
+        if (inQuotes && next === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === delimiter && !inQuotes) {
+        result.push(current.trim());
+        current = "";
+      } else {
+        current += ch;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  }
+
+  function detectCsvDelimiter(headerLine) {
+    const commaCount = (headerLine.match(/,/g) || []).length;
+    const semiCount = (headerLine.match(/;/g) || []).length;
+    return semiCount > commaCount ? ";" : ",";
+  }
+
+  function normalizeImportedClass(rawClass) {
+    const cleaned = String(rawClass || "")
+      .trim()
+      .toUpperCase()
+      .replace(/^KELAS\s+/i, "")
+      .replace(/[_\s]+/g, "-");
+    if (AVAILABLE_CLASSES.includes(cleaned)) return cleaned;
+    return "";
+  }
+
+  function parseImportedRecords(rawText, fileName = "") {
+    const text = String(rawText || "").replace(/^\uFEFF/, "").trim();
+    if (!text) {
+      throw new Error("File impor kosong.");
+    }
+
+    let rawItems = [];
+    const lowerName = String(fileName || "").toLowerCase();
+
+    if (lowerName.endsWith(".json") || text.startsWith("{") || text.startsWith("[")) {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) {
+        rawItems = parsed;
+      } else if (parsed && Array.isArray(parsed.grades)) {
+        rawItems = parsed.grades;
+      } else if (parsed && Array.isArray(parsed.data)) {
+        rawItems = parsed.data;
+      } else {
+        throw new Error("Format JSON tidak dikenali. Gunakan array siswa atau objek dengan properti 'grades'.");
+      }
+    } else {
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      if (lines.length < 2) {
+        throw new Error("File CSV harus memiliki baris header dan minimal 1 baris data siswa.");
+      }
+
+      const delimiter = detectCsvDelimiter(lines[0]);
+      const headers = parseCsvRow(lines[0], delimiter).map((h) =>
+        h.toLowerCase().replace(/[^a-z0-9]/g, "")
+      );
+
+      const findColIndex = (candidates, fallbackIdx) => {
+        for (const cand of candidates) {
+          const idx = headers.indexOf(cand);
+          if (idx !== -1) return idx;
+        }
+        return fallbackIdx;
+      };
+
+      const idxNama = findColIndex(["namasiswa", "nama", "studentname", "name"], 0);
+      const idxKelas = findColIndex(["kelas", "class", "rombel"], 1);
+      const idxTugas = findColIndex(["tugaskuis", "tugas", "kuis", "formatif"], 2);
+      const idxCatatan = findColIndex(["catatan", "notes"], 3);
+      const idxKelompok = findColIndex(["tugaskelompok", "kelompok", "pts"], 4);
+      const idxPraktek = findColIndex(["ujianpraktek", "praktek", "praktik"], 5);
+      const idxAkhir = findColIndex(
+        ["nilaiakhirsemester", "akhirsemester", "uas", "pas", "final"],
+        6
+      );
+
+      for (let i = 1; i < lines.length; i += 1) {
+        const cols = parseCsvRow(lines[i], delimiter);
+        if (cols.every((c) => c === "")) continue;
+        rawItems.push({
+          nama: cols[idxNama] || "",
+          kelas: cols[idxKelas] || "",
+          tugasKuis: cols[idxTugas],
+          catatan: cols[idxCatatan],
+          tugasKelompok: cols[idxKelompok],
+          ujianPraktek: cols[idxPraktek],
+          nilaiAkhirSemester: cols[idxAkhir],
+        });
+      }
+    }
+
+    if (rawItems.length === 0) {
+      throw new Error("Tidak ada baris data siswa yang ditemukan di dalam file.");
+    }
+
+    const validEntries = [];
+    const errors = [];
+
+    rawItems.forEach((row, index) => {
+      const rowNum = index + 1;
+      const kelas = normalizeImportedClass(row && row.kelas);
+      if (!kelas) {
+        errors.push(`Baris ${rowNum}: Kelas "${(row && row.kelas) || ""}" tidak valid (harus X-2, XI-2, atau XII-5).`);
+        return;
+      }
+
+      const nameValidation = window.validateStudentNameInput(row && row.nama, validEntries, {
+        allowExistingStudent: false,
+      });
+      if (!nameValidation.valid) {
+        errors.push(`Baris ${rowNum}: ${nameValidation.message}`);
+        return;
+      }
+
+      const comp = normalizeGradeComponents(row || {});
+      const nums = [
+        comp.tugasKuis,
+        comp.catatan,
+        comp.tugasKelompok,
+        comp.ujianPraktek,
+        comp.nilaiAkhirSemester,
+      ];
+      const allValid = nums.every((n) => Number.isFinite(n) && n >= 0 && n <= 100);
+      if (!allValid) {
+        errors.push(`Baris ${rowNum} (${nameValidation.cleanName}): Nilai komponen harus angka 0 sampai 100.`);
+        return;
+      }
+
+      const rataRata = calculateAverageScore(comp);
+      validEntries.push({
+        id:
+          (row && row.id && String(row.id).trim()) ||
+          `${kelas.toLowerCase().replace("-", "")}-${Date.now()}-${rowNum}`,
+        nama: nameValidation.cleanName,
+        kelas,
+        tugasKuis: comp.tugasKuis,
+        catatan: comp.catatan,
+        tugasKelompok: comp.tugasKelompok,
+        ujianPraktek: comp.ujianPraktek,
+        nilaiAkhirSemester: comp.nilaiAkhirSemester,
+        rataRata,
+        formatif: comp.tugasKuis,
+        pts: comp.tugasKelompok,
+        pas: comp.nilaiAkhirSemester,
+      });
+    });
+
+    if (errors.length > 0) {
+      throw new Error(errors.slice(0, 4).join(" | "));
+    }
+
+    return validEntries;
+  }
+
+  function applyImportedGrades(importedEntries, mode = "merge") {
+    const affectedSet = new Set();
+    importedEntries.forEach((e) => affectedSet.add(e.kelas));
+
+    let nextGrades = [...state.grades];
+
+    if (mode === "replace") {
+      const importedClasses = new Set(importedEntries.map((e) => e.kelas));
+      nextGrades = nextGrades.filter((item) => !importedClasses.has(item.kelas));
+      nextGrades = [...nextGrades, ...importedEntries];
+    } else {
+      importedEntries.forEach((entry) => {
+        const entryKey = window.normalizeNameKey(entry.nama);
+        const existingIdx = nextGrades.findIndex(
+          (g) => g.kelas === entry.kelas && window.normalizeNameKey(g.nama) === entryKey
+        );
+        if (existingIdx !== -1) {
+          const prev = nextGrades[existingIdx];
+          nextGrades[existingIdx] = {
+            ...prev,
+            ...entry,
+            id: prev.id || entry.id,
+          };
+        } else {
+          nextGrades.push(entry);
+        }
+      });
+    }
+
+    const affectedClasses = Array.from(affectedSet);
+    persistGrades(
+      nextGrades,
+      `Impor massal ${importedEntries.length} data siswa (${mode === "replace" ? "timpa kelas" : "gabung/perbarui"})`,
+      affectedClasses.length > 0 ? affectedClasses : AVAILABLE_CLASSES
+    );
+  }
+
+  function handleImportFileSelected(event) {
+    if (state.role !== "admin" || !state.isVerified) {
+      if (event && event.target) event.target.value = "";
+      notify.error("Akses Ditolak", "Hanya Admin Guru yang dapat mengimpor data nilai.");
+      return;
+    }
+
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsedEntries = parseImportedRecords(String(reader.result || ""), file.name);
+        if (!window.Swal) {
+          applyImportedGrades(parsedEntries, "merge");
+          return;
+        }
+        Swal.fire({
+          title: `Impor ${parsedEntries.length} Data Siswa?`,
+          html: `File <strong>${escapeHtml(file.name)}</strong> valid.<br/>Pilih cara penerapan data:`,
+          icon: "question",
+          showCancelButton: true,
+          showDenyButton: true,
+          confirmButtonColor: "#1d4ed8",
+          denyButtonColor: "#d97706",
+          cancelButtonColor: "#64748b",
+          confirmButtonText: "Gabung & Perbarui",
+          denyButtonText: "Timpa Data Kelas",
+          cancelButtonText: "Batal",
+        }).then((res) => {
+          if (res.isConfirmed) {
+            applyImportedGrades(parsedEntries, "merge");
+          } else if (res.isDenied) {
+            applyImportedGrades(parsedEntries, "replace");
+          }
+        });
+      } catch (err) {
+        notify.error("Impor Gagal", err && err.message ? err.message : "Format file tidak valid.");
+      }
+    };
+    reader.readAsText(file, "UTF-8");
+  }
+\n  function ensureAdminControls() {
     if (!dom.adminTableBody) return;
     const tableEl = dom.adminTableBody.closest("table");
     const wrapperEl = tableEl ? tableEl.parentElement : null;
@@ -1372,6 +2156,39 @@
               <option value="XI-2">Kelas XI-2</option>
               <option value="XII-5">Kelas XII-5</option>
             </select>
+            <button
+              type="button"
+              id="admin-sort-az-btn"
+              class="px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 transition inline-flex items-center gap-1.5"
+            >
+              Sort: A–Z
+            </button>
+            <button
+              type="button"
+              id="admin-export-csv-btn"
+              class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition"
+            >
+              Ekspor CSV
+            </button>
+            <button
+              type="button"
+              id="admin-export-json-btn"
+              class="px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition"
+            >
+              Ekspor JSON
+            </button>
+            <label
+              for="admin-import-file-input"
+              class="cursor-pointer px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition"
+            >
+              Impor CSV/JSON
+            </label>
+            <input
+              type="file"
+              id="admin-import-file-input"
+              accept=".csv,.json,text/csv,application/json"
+              class="hidden"
+            />
           </div>
           <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
             <label for="admin-page-size">Baris:</label>
@@ -1497,6 +2314,7 @@
   function renderAdminTable() {
     if (!dom.adminTableBody) return;
     ensureAdminControls();
+    renderPeriodManagerBar();
 
     const selectedClass = dom.adminClassFilter ? dom.adminClassFilter.value : state.adminClassFilter || "ALL";
     const keyword = (dom.adminSearchInput ? dom.adminSearchInput.value : state.adminSearchQuery || "")
@@ -1508,11 +2326,27 @@
     state.adminSearchQuery = keyword;
     state.adminPageSize = pageSize;
 
-    const filtered = state.grades.filter((item) => {
+    const adminSortBtn = document.getElementById("admin-sort-az-btn");
+    if (adminSortBtn) {
+      const isSortActive = state.adminSortOrder === "ASC" || state.adminSortOrder === "DESC";
+      adminSortBtn.textContent = getSortLabelText(state.adminSortOrder);
+      adminSortBtn.title =
+        state.adminSortOrder === "ASC"
+          ? "Urutan Nama A-Z aktif (klik untuk Z-A)"
+          : state.adminSortOrder === "DESC"
+            ? "Urutan Nama Z-A aktif (klik untuk urutan normal)"
+            : "Urutkan Nama Siswa A-Z";
+      adminSortBtn.className = isSortActive
+        ? "px-3.5 py-2 rounded-xl text-sm font-bold bg-blue-700 text-white border border-blue-700 shadow-sm hover:bg-blue-800 transition inline-flex items-center gap-1.5"
+        : "px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 transition inline-flex items-center gap-1.5";
+    }
+
+    const rawFiltered = state.grades.filter((item) => {
       const matchClass = selectedClass === "ALL" || item.kelas === selectedClass;
       const matchName = !keyword || String(item.nama || "").toLowerCase().includes(keyword);
       return matchClass && matchName;
     });
+    const filtered = sortStudentsByName(rawFiltered, state.adminSortOrder);
 
     const totalItems = filtered.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -1762,14 +2596,14 @@
 
     if (dom.gatekeeperName) {
       dom.gatekeeperName.addEventListener("focus", () => {
-        if (state.role === "student") {
+        if (state.role === "student" && !isStudentSessionLocked()) {
           renderStudentNameSuggestions(dom.gatekeeperName.value);
           autoSelectClassFromName(dom.gatekeeperName.value);
         }
       });
 
       dom.gatekeeperName.addEventListener("input", () => {
-        if (state.role === "student") {
+        if (state.role === "student" && !isStudentSessionLocked()) {
           renderStudentNameSuggestions(dom.gatekeeperName.value);
           autoSelectClassFromName(dom.gatekeeperName.value);
         }
@@ -1873,14 +2707,35 @@
         renderAdminTable();
       });
     }
+    const adminSortBtnBind = document.getElementById("admin-sort-az-btn");
+    if (adminSortBtnBind) {
+      adminSortBtnBind.addEventListener("click", () => {
+        state.adminSortOrder = nextSortOrder(state.adminSortOrder);
+        state.adminPage = 1;
+        renderAdminTable();
+      });
+    }
+    const exportCsvBtn = document.getElementById("admin-export-csv-btn");
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener("click", exportGradesToCsv);
+    }
+    const exportJsonBtn = document.getElementById("admin-export-json-btn");
+    if (exportJsonBtn) {
+      exportJsonBtn.addEventListener("click", exportGradesToJson);
+    }
+    const importFileInput = document.getElementById("admin-import-file-input");
+    if (importFileInput) {
+      importFileInput.addEventListener("change", handleImportFileSelected);
+    }
 
     dom.adminForm.addEventListener("submit", handleAdminFormSubmit);
     dom.adminCancelEditBtn.addEventListener("click", () => resetAdminForm(true));
 
     dom.resetDemoDataBtn.addEventListener("click", () => {
+      const activePeriodReset = getActivePeriod();
       Swal.fire({
         title: "Pulihkan Data Contoh?",
-        text: "Semua perubahan nilai akan dikembalikan ke data awal contoh Semester Ganjil 2026/2027.",
+        text: `Semua perubahan nilai pada ${activePeriodReset.label} akan dikembalikan ke data awal contoh.`,
         icon: "question",
         showCancelButton: true,
         confirmButtonColor: "#1d4ed8",
@@ -1896,6 +2751,29 @@
           );
         }
       });
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        if (dom.mobileDrawer && !dom.mobileDrawer.classList.contains("translate-x-full")) {
+          closeMobileDrawer();
+        }
+      }
+      if ((ev.ctrlKey || ev.metaKey) && String(ev.key || "").toLowerCase() === "s") {
+        if (
+          state.role === "admin" &&
+          state.isVerified &&
+          state.activePage === "kelola-admin" &&
+          dom.adminForm
+        ) {
+          ev.preventDefault();
+          if (typeof dom.adminForm.requestSubmit === "function") {
+            dom.adminForm.requestSubmit();
+          } else {
+            dom.adminForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+          }
+        }
+      }
     });
   }
 
