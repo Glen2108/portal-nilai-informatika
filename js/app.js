@@ -429,12 +429,14 @@
   function loadLocalGrades() {
     try {
       const raw = localStorage.getItem(window.STORAGE_KEYS.GRADES);
-      if (raw) {
+      if (raw !== null) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (_) {}
-    const seeded = [...window.INITIAL_STUDENT_GRADES];
+    const seeded = Array.isArray(window.INITIAL_STUDENT_GRADES)
+      ? [...window.INITIAL_STUDENT_GRADES]
+      : [];
     saveLocalGrades(seeded);
     return seeded;
   }
@@ -458,10 +460,11 @@
         .catch((err) => {
           renderAllViews();
           if (typeof afterSaveCallback === "function") afterSaveCallback();
+          const code = err && err.code ? err.code : "";
           const msg =
-            err && err.code === "PERMISSION_DENIED"
+            code === "PERMISSION_DENIED"
               ? `${actionLabel} secara lokal (Sesi Firebase Auth admin tidak memiliki izin tulis)`
-              : `${actionLabel} (Tersimpan Lokal)`;
+              : `${actionLabel} (Tersimpan Lokal${code ? ": " + code : ""})`;
           notify.toast("warning", msg);
         });
     } else {

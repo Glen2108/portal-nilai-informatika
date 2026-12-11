@@ -15,7 +15,7 @@ window.FIREBASE_CONFIG = {
   appId: "1:246848750456:web:142a70724e0c25c2fdfe8d"
 };
 
-window.FIREBASE_DB_PATH = "sman4_manado/informatika_2026_2027_ganjil/nilai_siswa";
-window.FIREBASE_LOGO_PATH = "sman4_manado/informatika_2026_2027_ganjil/school_logo";
+window.FIREBASE_DB_PATH = "portal_nilai_informatika/grades";
+window.FIREBASE_LOGO_PATH = "portal_nilai_informatika/logo";
 
 window.FIREBASE_ADMIN_EMAIL = "glen.amstrong.ga@gmail.com";
