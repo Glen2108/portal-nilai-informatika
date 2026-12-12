@@ -67,14 +67,14 @@
     },
   };
 
-  function saveRememberedStudent(name, className) {
+  function saveRememberedStudent(name, className, verified = true) {
     const cleanName = String(name || "").trim().replace(/\s+/g, " ");
     const cleanClass = String(className || "").trim();
     if (!cleanName || !cleanClass) return;
     try {
       localStorage.setItem(
         REMEMBERED_STUDENT_KEY,
-        JSON.stringify({ nama: cleanName, kelas: cleanClass })
+        JSON.stringify({ nama: cleanName, kelas: cleanClass, verified: Boolean(verified), })
       );
     } catch (_) {}
   }
@@ -88,6 +88,7 @@
         return {
           nama: String(parsed.nama).trim().replace(/\s+/g, " "),
           kelas: String(parsed.kelas).trim(),
+          verified: Boolean(parsed.verified),
         };
       }
     } catch (_) {}
@@ -896,7 +897,15 @@
 
   function initDataSync() {
     const rememberedInit = loadRememberedStudent();
-    if (rememberedInit && !state.isVerified && state.role !== "admin") {
+    if (rememberedInit && rememberedInit.verified && state.role !== "admin") {
+      state.role = "student";
+      state.currentUserName = rememberedInit.nama;
+      state.currentUserClass = rememberedInit.kelas;
+      state.isVerified = true;
+      updateAdminVisibility(false);
+      updateSessionUI();
+      syncRekapClassLock();
+    } else if (rememberedInit && !state.isVerified && state.role !== "admin") {
       state.currentUserName = rememberedInit.nama;
       state.currentUserClass = rememberedInit.kelas;
     }
@@ -913,7 +922,7 @@
     if (!hasFirebaseLib) {
       setSyncBadge(false);
       renderAllViews();
-      openGatekeeper();
+      if (!state.isVerified) openGatekeeper();
       return;
     }
 
@@ -950,13 +959,13 @@
             }
           }
         });
-      } else {
+      } else if (!state.isVerified) {
         openGatekeeper();
       }
     } catch (_) {
       setSyncBadge(false);
       renderAllViews();
-      openGatekeeper();
+      if (!state.isVerified) openGatekeeper();
     }
   }
 
