@@ -29,6 +29,7 @@
     adminClassFilter: "ALL",
     adminSearchQuery: "",
     adminSortOrder: "NONE", // "NONE" | "ASC" | "DESC"
+    adminLastSelectedClass: "X-2",
   };
 
   let authInitResolved = false;
@@ -74,7 +75,11 @@
     try {
       localStorage.setItem(
         REMEMBERED_STUDENT_KEY,
-        JSON.stringify({ nama: cleanName, kelas: cleanClass, verified: Boolean(verified), })
+        JSON.stringify({
+          nama: cleanName,
+          kelas: cleanClass,
+          verified: Boolean(verified),
+        })
       );
     } catch (_) {}
   }
@@ -169,6 +174,11 @@
       "admin-score-ujian-praktek",
       "admin-score-praktek"
     ),
+    adminKehadiran: pickElement(
+      "admin-score-kehadiran",
+      "admin-score-absensi",
+      "admin-score-presensi"
+    ),
     adminNilaiAkhirSemester: pickElement(
       "admin-score-nilai-akhir-semester",
       "admin-score-uas",
@@ -188,6 +198,25 @@
     adminPaginationContainer: pickElement("admin-pagination"),
     resetDemoDataBtn: pickElement("reset-demo-data-btn"),
   };
+
+  function getStickyAdminClass() {
+    if (AVAILABLE_CLASSES.includes(state.adminLastSelectedClass)) {
+      return state.adminLastSelectedClass;
+    }
+    if (dom.adminClass && AVAILABLE_CLASSES.includes(dom.adminClass.value)) {
+      state.adminLastSelectedClass = dom.adminClass.value;
+      return dom.adminClass.value;
+    }
+    return "X-2";
+  }
+
+  function setStickyAdminClass(className, syncSelect = true) {
+    if (!AVAILABLE_CLASSES.includes(className)) return;
+    state.adminLastSelectedClass = className;
+    if (syncSelect && dom.adminClass) {
+      dom.adminClass.value = className;
+    }
+  }
 
   function sortStudentsByName(list, sortOrder = "NONE") {
     if (sortOrder !== "ASC" && sortOrder !== "DESC") return list;
@@ -225,6 +254,30 @@
     return Math.round(Number(val || 0) * 10) / 10;
   }
 
+  const ATTENDANCE_CONFIG = {
+    defaultScore: 100,
+    sakitDeduction: 1,
+    izinDeduction: 2,
+    alphaDeduction: 4,
+    minScore: 0,
+    maxScore: 100,
+  };
+
+  function calculateAttendanceScoreFromCounts(counts = {}) {
+    const sakit = Math.max(0, toNumberOrZero(counts.sakit));
+    const izin = Math.max(0, toNumberOrZero(counts.izin));
+    const alpha = Math.max(0, toNumberOrZero(counts.alpha));
+    const raw =
+      ATTENDANCE_CONFIG.defaultScore -
+      (sakit * ATTENDANCE_CONFIG.sakitDeduction +
+        izin * ATTENDANCE_CONFIG.izinDeduction +
+        alpha * ATTENDANCE_CONFIG.alphaDeduction);
+    return Math.max(
+      ATTENDANCE_CONFIG.minScore,
+      Math.min(ATTENDANCE_CONFIG.maxScore, roundOneDecimal(raw))
+    );
+  }
+
   function normalizeGradeComponents(item = {}) {
     const tugasKuis = toNumberOrZero(
       item.tugasKuis !== undefined
@@ -250,6 +303,23 @@
           ? item.ujian_praktek
           : item.praktek
     );
+
+    const hasCounts =
+      item.sakit !== undefined ||
+      item.izin !== undefined ||
+      item.alpha !== undefined;
+
+    const kehadiran =
+      item.kehadiran !== undefined
+        ? toNumberOrZero(item.kehadiran)
+        : item.absensi !== undefined
+          ? toNumberOrZero(item.absensi)
+          : item.presensi !== undefined
+            ? toNumberOrZero(item.presensi)
+            : hasCounts
+              ? calculateAttendanceScoreFromCounts(item)
+              : 0;
+
     const nilaiAkhirSemester = toNumberOrZero(
       item.nilaiAkhirSemester !== undefined
         ? item.nilaiAkhirSemester
@@ -260,16 +330,33 @@
             : item.pas
     );
 
+    const sakit = Math.max(0, Math.round(toNumberOrZero(item.sakit)));
+    const izin = Math.max(0, Math.round(toNumberOrZero(item.izin)));
+    const alpha = Math.max(0, Math.round(toNumberOrZero(item.alpha)));
+
     return {
       tugasKuis,
       catatan,
       tugasKelompok,
       ujianPraktek,
+      kehadiran,
       nilaiAkhirSemester,
+      sakit,
+      izin,
+      alpha,
     };
   }
 
-  function calculateAverageScore(itemOrScores) {
+  const GRADE_COMPONENT_WEIGHTS = {
+    tugasKuis: 15,
+    catatan: 10,
+    tugasKelompok: 15,
+    ujianPraktek: 20,
+    kehadiran: 15,
+    nilaiAkhirSemester: 25,
+  };
+
+  function calculateAverageScore(itemOrScores, customWeights = null) {
     const c =
       itemOrScores && typeof itemOrScores === "object" && !Array.isArray(itemOrScores)
         ? normalizeGradeComponents(itemOrScores)
@@ -278,17 +365,29 @@
             catatan: arguments[1],
             tugasKelompok: arguments[2],
             ujianPraktek: arguments[3],
-            nilaiAkhirSemester: arguments[4],
+            kehadiran: arguments[4],
+            nilaiAkhirSemester: arguments[5],
           });
 
-    const avg =
-      (c.tugasKuis +
-        c.catatan +
-        c.tugasKelompok +
-        c.ujianPraktek +
-        c.nilaiAkhirSemester) /
-      5;
-    return roundOneDecimal(avg);
+    const activeWeights =
+      customWeights && typeof customWeights === "object"
+        ? { ...GRADE_COMPONENT_WEIGHTS, ...customWeights }
+        : GRADE_COMPONENT_WEIGHTS;
+
+    const totalWeight = Object.keys(GRADE_COMPONENT_WEIGHTS).reduce((sum, key) => {
+      const w = Number(activeWeights[key]);
+      return sum + (Number.isFinite(w) && w > 0 ? w : 0);
+    }, 0);
+
+    if (totalWeight <= 0) return 0;
+
+    const weightedSum = Object.keys(GRADE_COMPONENT_WEIGHTS).reduce((sum, key) => {
+      const w = Number(activeWeights[key]);
+      const validWeight = Number.isFinite(w) && w > 0 ? w : 0;
+      return sum + toNumberOrZero(c[key]) * validWeight;
+    }, 0);
+
+    return roundOneDecimal(weightedSum / totalWeight);
   }
 
   function getGradePredicate(score) {
@@ -309,6 +408,7 @@
       dom.adminCatatan ? dom.adminCatatan.value : "",
       dom.adminTugasKelompok ? dom.adminTugasKelompok.value : "",
       dom.adminUjianPraktek ? dom.adminUjianPraktek.value : "",
+      dom.adminKehadiran ? dom.adminKehadiran.value : "",
       dom.adminNilaiAkhirSemester ? dom.adminNilaiAkhirSemester.value : "",
     ];
 
@@ -323,7 +423,8 @@
       catatan: toNumberOrZero(rawInputs[1]),
       tugasKelompok: toNumberOrZero(rawInputs[2]),
       ujianPraktek: toNumberOrZero(rawInputs[3]),
-      nilaiAkhirSemester: toNumberOrZero(rawInputs[4]),
+      kehadiran: toNumberOrZero(rawInputs[4]),
+      nilaiAkhirSemester: toNumberOrZero(rawInputs[5]),
     });
 
     dom.adminAutoAveragePreview.textContent = avg.toFixed(1);
@@ -496,11 +597,12 @@
       "Catatan",
       "Tugas Kelompok",
       "Ujian Praktek",
+      "Kehadiran",
       "Nilai Akhir Semester",
     ];
     const sampleRows = [
-      ["Contoh Siswa Satu", "X-2", 85, 84, 86, 88, 87],
-      ["Contoh Siswa Dua", "XI-2", 80, 82, 79, 85, 84],
+      ["Contoh Siswa Satu", "X-2", 85, 84, 86, 88, 95, 87],
+      ["Contoh Siswa Dua", "XI-2", 80, 82, 79, 85, 90, 84],
     ];
     const csvLines = [
       headers.map(escapeCsvCell).join(","),
@@ -723,7 +825,7 @@
         : loadRememberedStudent();
 
     if (remembered) {
-      saveRememberedStudent(remembered.nama, remembered.kelas);
+      saveRememberedStudent(remembered.nama, remembered.kelas, false);
     }
 
     const finishLogout = () => {
@@ -1353,7 +1455,7 @@
       state.currentUserName = lockedName;
       state.currentUserClass = lockedClass;
       state.isVerified = true;
-      saveRememberedStudent(lockedName, lockedClass);
+      saveRememberedStudent(lockedName, lockedClass, true);
       dom.gatekeeperName.value = lockedName;
       dom.gatekeeperClass.value = lockedClass;
       syncStudentGatekeeperLock();
@@ -1411,7 +1513,7 @@
     state.currentUserName = registeredEntry.nama || validation.cleanName;
     state.currentUserClass = finalClass;
     state.isVerified = true;
-    saveRememberedStudent(state.currentUserName, state.currentUserClass);
+    saveRememberedStudent(state.currentUserName, state.currentUserClass, true);
     syncStudentGatekeeperLock();
     updateAdminVisibility(false);
     updateSessionUI();
@@ -1479,6 +1581,9 @@
 
     if (pageKey === "rekap-kelas") {
       syncRekapClassLock();
+      renderRekapKelas();
+    } else if (pageKey === "kelola-admin" && dom.adminClass && !dom.adminEditId.value.trim()) {
+      dom.adminClass.value = getStickyAdminClass();
     }
 
     closeMobileDrawer();
@@ -1496,6 +1601,178 @@
     setTimeout(() => {
       dom.mobileDrawerBackdrop.classList.add("hidden");
     }, 250);
+  }
+
+  function computeClassAverageForClass(className) {
+    if (!className) return null;
+    const members = state.grades.filter((g) => g && g.kelas === className);
+    if (members.length === 0) return null;
+    const sum = members.reduce((acc, item) => acc + calculateAverageScore(item), 0);
+    return {
+      average: roundOneDecimal(sum / members.length),
+      count: members.length,
+    };
+  }
+
+  function loadStudentHistoryAcrossPeriods(studentName, currentPeriodId) {
+    const targetKey =
+      typeof window.normalizeNameKey === "function"
+        ? window.normalizeNameKey(studentName)
+        : String(studentName || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!targetKey) return [];
+
+    const catalog = loadPeriodsCatalog();
+    const history = [];
+
+    catalog.forEach((period) => {
+      let rows = [];
+      if (period.id === currentPeriodId) {
+        rows = state.grades;
+      } else {
+        try {
+          const raw = localStorage.getItem(getPeriodGradesStorageKey(period.id));
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) rows = parsed;
+          }
+        } catch (_) {}
+      }
+
+      const found = rows.find((item) => {
+        if (!item || !item.nama) return false;
+        const itemKey =
+          typeof window.normalizeNameKey === "function"
+            ? window.normalizeNameKey(item.nama)
+            : String(item.nama || "").trim().toLowerCase().replace(/\s+/g, " ");
+        return itemKey === targetKey;
+      });
+
+      if (found) {
+        const kelas = found.kelas || state.currentUserClass || "-";
+        const kkm = (window.KKM_BY_CLASS && window.KKM_BY_CLASS[kelas]) || 75;
+        const avg = calculateAverageScore(found);
+        history.push({
+          periodId: period.id,
+          periodLabel: period.label,
+          kelas,
+          avg,
+          kkm,
+          passed: avg >= kkm,
+          isCurrent: period.id === currentPeriodId,
+        });
+      }
+    });
+
+    return history;
+  }
+
+  function renderStudentInsightsSection(matched, avgScore, itemKkm, activePeriod) {
+    const classStat = computeClassAverageForClass(matched.kelas);
+    const diffClass =
+      classStat && classStat.average !== null
+        ? roundOneDecimal(avgScore - classStat.average)
+        : null;
+    const historyRows = loadStudentHistoryAcrossPeriods(matched.nama, activePeriod.id);
+    const updatedText = matched.updatedAt
+      ? new Date(matched.updatedAt).toLocaleString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "Belum tercatat waktu pembaruan";
+
+    const historyHtml =
+      historyRows.length > 0
+        ? `
+          <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-slate-50 dark:bg-slate-800/80 font-bold uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th class="py-2.5 px-3.5">Periode / Semester</th>
+                  <th class="py-2.5 px-3.5 text-center">Kelas</th>
+                  <th class="py-2.5 px-3.5 text-center">Rata-Rata</th>
+                  <th class="py-2.5 px-3.5 text-center">KKM</th>
+                  <th class="py-2.5 px-3.5 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                ${historyRows
+                  .map(
+                    (h) => `
+                  <tr class="${h.isCurrent ? "bg-blue-50/50 dark:bg-blue-950/20 font-semibold" : ""}">
+                    <td class="py-2.5 px-3.5 text-slate-800 dark:text-slate-100">
+                      ${escapeHtml(h.periodLabel)}
+                      ${h.isCurrent ? '<span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">Aktif</span>' : ""}
+                    </td>
+                    <td class="py-2.5 px-3.5 text-center">
+                      <span class="px-2 py-0.5 rounded-md font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">${escapeHtml(h.kelas)}</span>
+                    </td>
+                    <td class="py-2.5 px-3.5 text-center font-extrabold text-blue-700 dark:text-blue-400">${h.avg.toFixed(1)}</td>
+                    <td class="py-2.5 px-3.5 text-center text-slate-600 dark:text-slate-300">${h.kkm}</td>
+                    <td class="py-2.5 px-3.5 text-center">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        h.passed
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                          : "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200"
+                      }">${h.passed ? "Tuntas" : "Belum Tuntas"}</span>
+                    </td>
+                  </tr>
+                `
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        `
+        : `<p class="text-xs text-slate-500 dark:text-slate-400">Belum ada riwayat nilai tercatat pada periode lain.</p>`;
+
+    return `
+      <div class="pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Perbandingan Rata-Rata Kelas ${escapeHtml(matched.kelas)}
+            </h4>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">${classStat ? `${classStat.count} siswa` : "-"}</span>
+          </div>
+          ${
+            classStat && classStat.average !== null
+              ? `
+                <div class="flex items-baseline justify-between">
+                  <div>
+                    <div class="text-2xl font-extrabold text-slate-900 dark:text-white">${classStat.average.toFixed(1)}</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">Rata-rata kelas ${escapeHtml(matched.kelas)}</div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-sm font-extrabold ${
+                      diffClass >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-700 dark:text-amber-300"
+                    }">
+                      ${diffClass >= 0 ? `+${diffClass.toFixed(1)}` : diffClass.toFixed(1)} poin
+                    </div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">dari nilai Anda (${avgScore.toFixed(1)})</div>
+                  </div>
+                </div>
+              `
+              : `<p class="text-xs text-slate-500 dark:text-slate-400">Data kelas belum tersedia untuk pembandingan.</p>`
+          }
+          <div class="pt-2 border-t border-slate-200/80 dark:border-slate-700/80 text-[11px] text-slate-500 dark:text-slate-400">
+            Pembaruan data terakhir: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(updatedText)}</strong>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Riwayat Nilai Antar Semester / Kelas
+            </h4>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">${historyRows.length} periode</span>
+          </div>
+          ${historyHtml}
+        </div>
+      </div>
+    `;
   }
 
   function renderStudentResult() {
@@ -1590,6 +1867,7 @@
       { key: "catatan", label: "Catatan", value: comp.catatan },
       { key: "tugasKelompok", label: "Tugas Kelompok", value: comp.tugasKelompok },
       { key: "ujianPraktek", label: "Ujian Praktek", value: comp.ujianPraktek },
+      { key: "kehadiran", label: "Kehadiran", value: comp.kehadiran },
       { key: "nilaiAkhirSemester", label: "Nilai Akhir Semester", value: comp.nilaiAkhirSemester },
     ];
 
@@ -1660,7 +1938,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3.5">
           ${componentCardsHtml}
           <div class="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 flex flex-col justify-between">
             <div>
@@ -1704,6 +1982,7 @@
             ${escapeHtml(motivationalNote)}
           </p>
         </div>
+        ${renderStudentInsightsSection(matched, avgScore, itemKkm, getActivePeriod())}
       </div>
     `;
     const printBtn = document.getElementById("student-print-card-btn");
@@ -1723,6 +2002,7 @@
         "px-3.5 py-2 rounded-xl text-sm font-bold border transition inline-flex items-center gap-1.5";
       sortBtn.addEventListener("click", () => {
         state.rekapSortOrder = nextSortOrder(state.rekapSortOrder);
+        state.rekapPage = 1;
         renderRekapKelas();
       });
       dom.rekapClassFilter.parentElement.insertBefore(sortBtn, dom.rekapClassFilter);
@@ -1747,27 +2027,37 @@
     if (!wrapperEl || !wrapperEl.parentElement) return;
     const hostEl = wrapperEl.parentElement;
 
-    if (!dom.rekapPageSizeSelect && dom.rekapClassFilter && dom.rekapClassFilter.parentElement) {
-      const pageSizeWrap = document.createElement("div");
-      pageSizeWrap.className = "flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300";
-      pageSizeWrap.innerHTML = `
-        <label for="rekap-page-size">Baris:</label>
-        <select
-          id="rekap-page-size"
-          class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="10" selected>10 / hal</option>
-          <option value="20">20 / hal</option>
-          <option value="50">50 / hal</option>
-        </select>
-      `;
-      dom.rekapClassFilter.parentElement.appendChild(pageSizeWrap);
-      dom.rekapPageSizeSelect = document.getElementById("rekap-page-size");
-      if (dom.rekapPageSizeSelect) {
-        dom.rekapPageSizeSelect.addEventListener("change", () => {
-          state.rekapPage = 1;
-          renderRekapKelas();
-        });
+    if (!dom.rekapPageSizeSelect) {
+      let pageSizeSelect = document.getElementById("rekap-page-size");
+      if (!pageSizeSelect && dom.rekapClassFilter && dom.rekapClassFilter.parentElement) {
+        const pageSizeWrap = document.createElement("div");
+        pageSizeWrap.id = "rekap-page-size-wrap";
+        pageSizeWrap.className =
+          "flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300";
+        pageSizeWrap.innerHTML = `
+          <label for="rekap-page-size">Baris:</label>
+          <select
+            id="rekap-page-size"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="10">10 / hal</option>
+            <option value="20">20 / hal</option>
+            <option value="50">50 / hal</option>
+          </select>
+        `;
+        dom.rekapClassFilter.parentElement.appendChild(pageSizeWrap);
+        pageSizeSelect = document.getElementById("rekap-page-size");
+      }
+      if (pageSizeSelect) {
+        dom.rekapPageSizeSelect = pageSizeSelect;
+        if (!pageSizeSelect.dataset.boundRekapPageSize) {
+          pageSizeSelect.dataset.boundRekapPageSize = "1";
+          pageSizeSelect.value = String(state.rekapPageSize || 10);
+          pageSizeSelect.addEventListener("change", () => {
+            state.rekapPage = 1;
+            renderRekapKelas();
+          });
+        }
       }
     }
 
@@ -1922,7 +2212,7 @@
     if (filtered.length === 0) {
       dom.rekapTableBody.innerHTML = `
         <tr>
-          <td colspan="11" class="py-8 px-4 text-center text-slate-500 dark:text-slate-400">
+          <td colspan="12" class="py-8 px-4 text-center text-slate-500 dark:text-slate-400">
             Tidak ada data nilai yang sesuai dengan filter.
           </td>
         </tr>
@@ -1958,6 +2248,7 @@
             <td class="py-3 px-4 text-center">${comp.catatan}</td>
             <td class="py-3 px-4 text-center">${comp.tugasKelompok}</td>
             <td class="py-3 px-4 text-center">${comp.ujianPraktek}</td>
+            <td class="py-3 px-4 text-center">${comp.kehadiran}</td>
             <td class="py-3 px-4 text-center">${comp.nilaiAkhirSemester}</td>
             <td class="py-3 px-4 text-center font-extrabold text-slate-900 dark:text-white">${rataRata.toFixed(1)}</td>
             <td class="py-3 px-4 text-center font-semibold text-slate-600 dark:text-slate-300">${kkm}</td>
@@ -2033,6 +2324,7 @@
       "Catatan",
       "Tugas Kelompok",
       "Ujian Praktek",
+      "Kehadiran",
       "Nilai Akhir Semester",
       "Rata-Rata",
       "KKM",
@@ -2054,6 +2346,7 @@
           comp.catatan,
           comp.tugasKelompok,
           comp.ujianPraktek,
+          comp.kehadiran,
           comp.nilaiAkhirSemester,
           avg.toFixed(1),
           kkm,
@@ -2096,6 +2389,7 @@
         catatan: comp.catatan,
         tugasKelompok: comp.tugasKelompok,
         ujianPraktek: comp.ujianPraktek,
+        kehadiran: comp.kehadiran,
         nilaiAkhirSemester: comp.nilaiAkhirSemester,
         rataRata,
         formatif: comp.tugasKuis,
@@ -2214,9 +2508,10 @@
       const idxCatatan = findColIndex(["catatan", "notes"], 3);
       const idxKelompok = findColIndex(["tugaskelompok", "kelompok", "pts"], 4);
       const idxPraktek = findColIndex(["ujianpraktek", "praktek", "praktik"], 5);
+      const idxKehadiran = findColIndex(["kehadiran", "absensi", "presensi", "hadir"], 6);
       const idxAkhir = findColIndex(
         ["nilaiakhirsemester", "akhirsemester", "uas", "pas", "final"],
-        6
+        7
       );
 
       for (let i = 1; i < lines.length; i += 1) {
@@ -2229,6 +2524,7 @@
           catatan: cols[idxCatatan],
           tugasKelompok: cols[idxKelompok],
           ujianPraktek: cols[idxPraktek],
+          kehadiran: cols[idxKehadiran],
           nilaiAkhirSemester: cols[idxAkhir],
         });
       }
@@ -2263,6 +2559,7 @@
         comp.catatan,
         comp.tugasKelompok,
         comp.ujianPraktek,
+        comp.kehadiran,
         comp.nilaiAkhirSemester,
       ];
       const allValid = nums.every((n) => Number.isFinite(n) && n >= 0 && n <= 100);
@@ -2282,6 +2579,7 @@
         catatan: comp.catatan,
         tugasKelompok: comp.tugasKelompok,
         ujianPraktek: comp.ujianPraktek,
+        kehadiran: comp.kehadiran,
         nilaiAkhirSemester: comp.nilaiAkhirSemester,
         rataRata,
         formatif: comp.tugasKuis,
@@ -2618,7 +2916,7 @@
     if (pagedItems.length === 0) {
       dom.adminTableBody.innerHTML = `
         <tr>
-          <td colspan="9" class="py-8 px-4 text-center text-slate-500 dark:text-slate-400">
+          <td colspan="10" class="py-8 px-4 text-center text-slate-500 dark:text-slate-400">
             Tidak ada data siswa yang cocok dengan filter atau pencarian.
           </td>
         </tr>
@@ -2645,6 +2943,7 @@
             <td class="py-3 px-4 text-center">${comp.catatan}</td>
             <td class="py-3 px-4 text-center">${comp.tugasKelompok}</td>
             <td class="py-3 px-4 text-center">${comp.ujianPraktek}</td>
+            <td class="py-3 px-4 text-center">${comp.kehadiran}</td>
             <td class="py-3 px-4 text-center">${comp.nilaiAkhirSemester}</td>
             <td class="py-3 px-4 text-center">
               <div class="font-extrabold text-blue-700 dark:text-blue-400">${rataRata.toFixed(1)}</div>
@@ -2671,21 +2970,7 @@
 
     dom.adminTableBody.querySelectorAll(".admin-edit-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const target = state.grades.find((g) => g.id === btn.dataset.editId);
-        if (!target) return;
-        const comp = normalizeGradeComponents(target);
-        dom.adminEditId.value = target.id;
-        dom.adminName.value = target.nama;
-        dom.adminClass.value = target.kelas;
-        if (dom.adminTugasKuis) dom.adminTugasKuis.value = comp.tugasKuis;
-        if (dom.adminCatatan) dom.adminCatatan.value = comp.catatan;
-        if (dom.adminTugasKelompok) dom.adminTugasKelompok.value = comp.tugasKelompok;
-        if (dom.adminUjianPraktek) dom.adminUjianPraktek.value = comp.ujianPraktek;
-        if (dom.adminNilaiAkhirSemester) dom.adminNilaiAkhirSemester.value = comp.nilaiAkhirSemester;
-        updateAdminAutoAveragePreview();
-        dom.adminSaveBtn.textContent = "Perbarui Nilai";
-        dom.adminCancelEditBtn.classList.remove("hidden");
-        dom.adminName.focus();
+        startAdminEditById(btn.dataset.editId);
       });
     });
 
@@ -2714,6 +2999,112 @@
     });
   }
 
+  function findDuplicateStudentInClass(rawName, className, ignoreId = "") {
+    const targetNameKey =
+      typeof window.normalizeNameKey === "function"
+        ? window.normalizeNameKey(rawName)
+        : String(rawName || "")
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, " ");
+    const targetClass = String(className || "").trim();
+    if (!targetNameKey || !targetClass) return null;
+
+    return (
+      state.grades.find((item) => {
+        if (!item || !item.nama) return false;
+        if (ignoreId && String(item.id) === String(ignoreId)) return false;
+        const itemClass = String(item.kelas || "").trim();
+        const itemNameKey =
+          typeof window.normalizeNameKey === "function"
+            ? window.normalizeNameKey(item.nama)
+            : String(item.nama || "")
+                .trim()
+                .toLowerCase()
+                .replace(/\s+/g, " ");
+        return itemClass === targetClass && itemNameKey === targetNameKey;
+      }) || null
+    );
+  }
+
+  function collectTypedScoreDrafts() {
+    const pairs = [
+      ["tugasKuis", dom.adminTugasKuis],
+      ["catatan", dom.adminCatatan],
+      ["tugasKelompok", dom.adminTugasKelompok],
+      ["ujianPraktek", dom.adminUjianPraktek],
+      ["kehadiran", dom.adminKehadiran],
+      ["nilaiAkhirSemester", dom.adminNilaiAkhirSemester],
+    ];
+
+    const drafts = {};
+    pairs.forEach(([key, el]) => {
+      if (!el) return;
+      const raw = String(el.value ?? "").trim();
+      if (raw !== "") {
+        drafts[key] = raw;
+      }
+    });
+    return drafts;
+  }
+
+  function applyTypedScoreDraftsToForm(drafts = {}) {
+    const fieldMap = {
+      tugasKuis: dom.adminTugasKuis,
+      catatan: dom.adminCatatan,
+      tugasKelompok: dom.adminTugasKelompok,
+      ujianPraktek: dom.adminUjianPraktek,
+      kehadiran: dom.adminKehadiran,
+      nilaiAkhirSemester: dom.adminNilaiAkhirSemester,
+    };
+
+    let appliedCount = 0;
+    Object.entries(drafts).forEach(([key, rawVal]) => {
+      const el = fieldMap[key];
+      const num = Number(rawVal);
+      if (el && Number.isFinite(num) && num >= 0 && num <= 100) {
+        el.value = rawVal;
+        appliedCount += 1;
+      }
+    });
+
+    if (appliedCount > 0) {
+      updateAdminAutoAveragePreview();
+    }
+    return appliedCount;
+  }
+
+  function startAdminEditById(studentId) {
+    const target = state.grades.find((g) => String(g.id) === String(studentId));
+    if (!target) return false;
+
+    const comp = normalizeGradeComponents(target);
+    dom.adminEditId.value = target.id;
+    dom.adminName.value = target.nama;
+    if (AVAILABLE_CLASSES.includes(target.kelas)) {
+      setStickyAdminClass(target.kelas, true);
+    } else if (dom.adminClass) {
+      dom.adminClass.value = target.kelas;
+    }
+    if (dom.adminTugasKuis) dom.adminTugasKuis.value = comp.tugasKuis;
+    if (dom.adminCatatan) dom.adminCatatan.value = comp.catatan;
+    if (dom.adminTugasKelompok) dom.adminTugasKelompok.value = comp.tugasKelompok;
+    if (dom.adminUjianPraktek) dom.adminUjianPraktek.value = comp.ujianPraktek;
+    if (dom.adminKehadiran) dom.adminKehadiran.value = comp.kehadiran;
+    const sakitEl = document.getElementById("admin-att-sakit");
+    const izinEl = document.getElementById("admin-att-izin");
+    const alphaEl = document.getElementById("admin-att-alpha");
+    if (sakitEl) sakitEl.value = comp.sakit > 0 ? String(comp.sakit) : "";
+    if (izinEl) izinEl.value = comp.izin > 0 ? String(comp.izin) : "";
+    if (alphaEl) alphaEl.value = comp.alpha > 0 ? String(comp.alpha) : "";
+    if (dom.adminNilaiAkhirSemester) dom.adminNilaiAkhirSemester.value = comp.nilaiAkhirSemester;
+    updateAdminAutoAveragePreview();
+    dom.adminSaveBtn.textContent = "Perbarui Nilai";
+    dom.adminCancelEditBtn.classList.remove("hidden");
+    focusAdminNameInput();
+    return true;
+  }
+
   function focusAdminNameInput() {
     if (!dom.adminName) return;
     requestAnimationFrame(() => {
@@ -2724,14 +3115,75 @@
     });
   }
 
+  function ensureAttendanceCalculatorHelper() {
+    if (!dom.adminKehadiran || !dom.adminKehadiran.parentElement) return;
+    if (document.getElementById("admin-attendance-helper")) return;
+
+    const box = document.createElement("div");
+    box.id = "admin-attendance-helper";
+    box.className =
+      "mt-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2";
+    box.innerHTML = `
+      <div class="flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
+        <span>Hitung Otomatis Kehadiran (Mulai 100)</span>
+        <span class="text-slate-400">S: -1 • I: -2 • A: -4</span>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label for="admin-att-sakit" class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Sakit</label>
+          <input id="admin-att-sakit" type="number" min="0" step="1" placeholder="0" class="w-full px-2 py-1 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-900 dark:text-white" />
+        </div>
+        <div>
+          <label for="admin-att-izin" class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Izin</label>
+          <input id="admin-att-izin" type="number" min="0" step="1" placeholder="0" class="w-full px-2 py-1 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-900 dark:text-white" />
+        </div>
+        <div>
+          <label for="admin-att-alpha" class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Alpha</label>
+          <input id="admin-att-alpha" type="number" min="0" step="1" placeholder="0" class="w-full px-2 py-1 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-900 dark:text-white" />
+        </div>
+      </div>
+    `;
+    dom.adminKehadiran.parentElement.appendChild(box);
+
+    const onAttChange = () => {
+      const sakitVal = document.getElementById("admin-att-sakit")?.value;
+      const izinVal = document.getElementById("admin-att-izin")?.value;
+      const alphaVal = document.getElementById("admin-att-alpha")?.value;
+      const hasAny = [sakitVal, izinVal, alphaVal].some((v) => String(v ?? "").trim() !== "");
+      if (!hasAny) return;
+      const score = calculateAttendanceScoreFromCounts({
+        sakit: sakitVal,
+        izin: izinVal,
+        alpha: alphaVal,
+      });
+      dom.adminKehadiran.value = String(score);
+      dom.adminKehadiran.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    ["admin-att-sakit", "admin-att-izin", "admin-att-alpha"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("input", onAttChange);
+        el.addEventListener("change", onAttChange);
+      }
+    });
+  }
+
   function resetAdminForm(focusName = false) {
     dom.adminEditId.value = "";
     dom.adminName.value = "";
-    dom.adminClass.value = "X-2";
+    if (dom.adminClass) {
+      dom.adminClass.value = getStickyAdminClass();
+    }
     if (dom.adminTugasKuis) dom.adminTugasKuis.value = "";
     if (dom.adminCatatan) dom.adminCatatan.value = "";
     if (dom.adminTugasKelompok) dom.adminTugasKelompok.value = "";
     if (dom.adminUjianPraktek) dom.adminUjianPraktek.value = "";
+    if (dom.adminKehadiran) dom.adminKehadiran.value = "";
+    ["admin-att-sakit", "admin-att-izin", "admin-att-alpha"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
     if (dom.adminNilaiAkhirSemester) dom.adminNilaiAkhirSemester.value = "";
     updateAdminAutoAveragePreview();
     dom.adminSaveBtn.textContent = "Simpan Data Nilai";
@@ -2760,12 +3212,67 @@
       return;
     }
 
-    const kelas = dom.adminClass.value;
+    const kelas = dom.adminClass ? dom.adminClass.value : getStickyAdminClass();
+    if (AVAILABLE_CLASSES.includes(kelas)) {
+      setStickyAdminClass(kelas, false);
+    }
+
+    const duplicateEntry = findDuplicateStudentInClass(
+      validation.cleanName,
+      kelas,
+      editId
+    );
+
+    if (duplicateEntry) {
+      if (!editId) {
+        const typedDrafts = collectTypedScoreDrafts();
+
+        if (!window.Swal) {
+          notify.error(
+            "Nama Siswa Sudah Terdaftar",
+            `Siswa "${duplicateEntry.nama}" sudah tercatat di kelas ${kelas}.`
+          );
+          focusAdminNameInput();
+          return;
+        }
+
+        Swal.fire({
+          title: "Nama Siswa Sudah Terdaftar",
+          html: `Siswa <strong>${escapeHtml(duplicateEntry.nama)}</strong> sudah tercatat di kelas <strong>${escapeHtml(kelas)}</strong>.<br/>Ingin langsung membuka data tersebut di mode <strong>Edit</strong> dan menyalin nilai yang baru diketik?`,
+          icon: "info",
+          showCancelButton: true,
+          confirmButtonColor: "#1d4ed8",
+          cancelButtonColor: "#64748b",
+          confirmButtonText: "Buka Mode Edit",
+          cancelButtonText: "Batal",
+        }).then((res) => {
+          if (res.isConfirmed) {
+            startAdminEditById(duplicateEntry.id);
+            const copied = applyTypedScoreDraftsToForm(typedDrafts);
+            if (copied > 0) {
+              notify.toast("info", `${copied} nilai baru disalin ke mode Edit.`);
+            }
+          } else {
+            focusAdminNameInput();
+          }
+        });
+        return;
+      }
+
+      notify.error(
+        "Nama Siswa Sudah Terdaftar",
+        `Siswa bernama "${duplicateEntry.nama}" sudah tercatat di kelas ${kelas}.`
+      );
+      focusAdminNameInput();
+      return;
+    }
+
     const rawScores = [
       dom.adminTugasKuis ? dom.adminTugasKuis.value : "",
       dom.adminCatatan ? dom.adminCatatan.value : "",
       dom.adminTugasKelompok ? dom.adminTugasKelompok.value : "",
       dom.adminUjianPraktek ? dom.adminUjianPraktek.value : "",
+      dom.adminKehadiran ? dom.adminKehadiran.value : "",
       dom.adminNilaiAkhirSemester ? dom.adminNilaiAkhirSemester.value : "",
     ];
 
@@ -2774,26 +3281,36 @@
     if (!scoresValid) {
       notify.error(
         "Nilai Tidak Valid",
-        "Semua komponen nilai (Tugas/Kuis, Catatan, Tugas Kelompok, Ujian Praktek, Nilai Akhir Semester) harus berupa angka antara 0 sampai 100."
+        "Semua komponen nilai (Tugas/Kuis, Catatan, Tugas Kelompok, Ujian Praktek, Kehadiran, Nilai Akhir Semester) harus berupa angka antara 0 sampai 100."
       );
       return;
     }
 
-    const [tugasKuis, catatan, tugasKelompok, ujianPraktek, nilaiAkhirSemester] = numericScores;
+    const [tugasKuis, catatan, tugasKelompok, ujianPraktek, kehadiran, nilaiAkhirSemester] = numericScores;
     const rataRata = calculateAverageScore({
       tugasKuis,
       catatan,
       tugasKelompok,
       ujianPraktek,
+      kehadiran,
       nilaiAkhirSemester,
     });
+
+    const sakitCount = Math.max(0, Math.round(toNumberOrZero(document.getElementById("admin-att-sakit")?.value)));
+    const izinCount = Math.max(0, Math.round(toNumberOrZero(document.getElementById("admin-att-izin")?.value)));
+    const alphaCount = Math.max(0, Math.round(toNumberOrZero(document.getElementById("admin-att-alpha")?.value)));
 
     const gradeFields = {
       tugasKuis,
       catatan,
       tugasKelompok,
       ujianPraktek,
+      kehadiran,
       nilaiAkhirSemester,
+      sakit: sakitCount,
+      izin: izinCount,
+      alpha: alphaCount,
+      updatedAt: new Date().toISOString(),
       rataRata,
       formatif: tugasKuis,
       pts: tugasKelompok,
@@ -2926,20 +3443,33 @@
     }
 
     dom.logoUploadInput.addEventListener("change", handleLogoUpload);
-    dom.rekapClassFilter.addEventListener("change", () => {
-    state.rekapPage = 1;
-      renderRekapKelas();
-    });
-    dom.rekapSearchInput.addEventListener("input", () => {
-    state.rekapPage = 1;
-      renderRekapKelas();
-    });
+    if (dom.rekapClassFilter) {
+      dom.rekapClassFilter.addEventListener("change", () => {
+        state.rekapPage = 1;
+        renderRekapKelas();
+      });
+    }
+    if (dom.rekapSearchInput) {
+      dom.rekapSearchInput.addEventListener("input", () => {
+        state.rekapPage = 1;
+        renderRekapKelas();
+      });
+    }
+
+    if (dom.adminClass) {
+      dom.adminClass.addEventListener("change", () => {
+        if (AVAILABLE_CLASSES.includes(dom.adminClass.value)) {
+          setStickyAdminClass(dom.adminClass.value, false);
+        }
+      });
+    }
 
     const scoreInputs = [
       dom.adminTugasKuis,
       dom.adminCatatan,
       dom.adminTugasKelompok,
       dom.adminUjianPraktek,
+      dom.adminKehadiran,
       dom.adminNilaiAkhirSemester,
     ].filter(Boolean);
 
@@ -2949,6 +3479,7 @@
     });
 
     ensureAdminControls();
+    ensureRekapControls();
     if (dom.adminSearchInput) {
       dom.adminSearchInput.addEventListener("input", () => {
         state.adminPage = 1;
@@ -3039,6 +3570,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
+    ensureAttendanceCalculatorHelper();
     bindEvents();
     updateAdminAutoAveragePreview();
     navigateTo("beranda");

@@ -306,7 +306,7 @@
             Periode Juli – November 2026
           </span>
           <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-            Hasil Nilai Akhir Semester Ganjil 2026/2027
+            Penyampaian Hasil Nilai Tiap Semester (Kelas Tetap maupun Perubahan Kelas)
           </h2>
           <p class="text-sm font-medium text-slate-600 dark:text-slate-300">
             Mata Pelajaran : <strong class="text-slate-900 dark:text-white">Informatika</strong>
@@ -390,6 +390,7 @@
                 <th class="py-3.5 px-4 text-center">Catatan</th>
                 <th class="py-3.5 px-4 text-center">Tugas Kelompok</th>
                 <th class="py-3.5 px-4 text-center">Ujian Praktek</th>
+                <th class="py-3.5 px-4 text-center">Kehadiran</th>
                 <th class="py-3.5 px-4 text-center">Nilai Akhir Semester</th>
                 <th class="py-3.5 px-4 text-center">Rata-Rata</th>
                 <th class="py-3.5 px-4 text-center">KKM</th>
@@ -437,9 +438,9 @@
         </div>
 
         <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-5 space-y-2">
-          <h4 class="font-bold text-slate-900 dark:text-white">Formula Rata-Rata Nilai Semester Ganjil</h4>
+          <h4 class="font-bold text-slate-900 dark:text-white">Formula Rata-Rata Berbobot Nilai Semester Ganjil</h4>
           <p class="text-sm text-slate-600 dark:text-slate-300">
-            <strong>Rata-Rata Nilai</strong> dihitung otomatis dari rata-rata 5 komponen penilaian: <strong>Tugas/Kuis</strong>, <strong>Catatan</strong>, <strong>Tugas Kelompok</strong>, <strong>Ujian Praktek</strong>, dan <strong>Nilai Akhir Semester</strong>. Siswa dinyatakan <strong>Tuntas</strong> jika Rata-Rata Nilai &ge; KKM kelas masing-masing.
+            <strong>Rata-Rata Nilai</strong> dihitung otomatis berdasarkan bobot persentase (total 100%) dari 6 komponen penilaian: <strong>Tugas/Kuis (15%)</strong>, <strong>Catatan (10%)</strong>, <strong>Tugas Kelompok (15%)</strong>, <strong>Ujian Praktek (20%)</strong>, <strong>Kehadiran (15%)</strong>, dan <strong>Nilai Akhir Semester (25%)</strong>. Siswa dinyatakan <strong>Tuntas</strong> jika Rata-Rata Nilai &ge; KKM kelas masing-masing.
           </p>
         </div>
       </div>
@@ -496,11 +497,11 @@
             </div>
           </div>
 
-          <!-- 5 Komponen Nilai -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <!-- 6 Komponen Nilai -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
             <div>
               <label for="admin-score-tugas-kuis" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                Tugas/Kuis
+                Tugas/Kuis (15%)
               </label>
               <input
                 type="number"
@@ -516,7 +517,7 @@
 
             <div>
               <label for="admin-score-catatan" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                Catatan
+                Catatan (10%)
               </label>
               <input
                 type="number"
@@ -532,7 +533,7 @@
 
             <div>
               <label for="admin-score-tugas-kelompok" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                Tugas Kelompok
+                Tugas Kelompok (15%)
               </label>
               <input
                 type="number"
@@ -548,7 +549,7 @@
 
             <div>
               <label for="admin-score-ujian-praktek" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                Ujian Praktek
+                Ujian Praktek (20%)
               </label>
               <input
                 type="number"
@@ -563,8 +564,24 @@
             </div>
 
             <div>
+              <label for="admin-score-kehadiran" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Kehadiran (15%)
+              </label>
+              <input
+                type="number"
+                id="admin-score-kehadiran"
+                min="0"
+                max="100"
+                step="any"
+                placeholder="0 - 100"
+                required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
               <label for="admin-score-nilai-akhir-semester" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
-                Nilai Akhir Semester
+                Nilai Akhir Semester (25%)
               </label>
               <input
                 type="number"
@@ -583,7 +600,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
             <div class="inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800">
               <span class="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                Rata-Rata Otomatis (5 Komponen)
+                Rata-Rata Berbobot (6 Komponen)
               </span>
               <span id="admin-auto-average" class="text-xl font-extrabold text-blue-800 dark:text-blue-200">
                 0.0
@@ -621,6 +638,7 @@
                   <th class="py-3.5 px-4 text-center">Catatan</th>
                   <th class="py-3.5 px-4 text-center">Tugas Kelompok</th>
                   <th class="py-3.5 px-4 text-center">Ujian Praktek</th>
+                  <th class="py-3.5 px-4 text-center">Kehadiran</th>
                   <th class="py-3.5 px-4 text-center">Nilai Akhir Semester</th>
                   <th class="py-3.5 px-4 text-center">Rata-Rata</th>
                   <th class="py-3.5 px-4 text-center">Aksi</th>
@@ -694,6 +712,6 @@
   <script src="./js/firebase-config.js"></script>
   <script src="./js/data.js"></script>
   <script src="./js/validation.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./app-kehadiran-otomatis-v2.js"></script>
 </body>
 </html>
