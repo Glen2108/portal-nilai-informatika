@@ -23,7 +23,7 @@ window.validateStudentNameInput = function validateStudentNameInput(rawName, exi
     return { valid: false, message: "Nama lengkap minimal terdiri dari 3 karakter." };
   }
 
-  // Cegah angka maupun karakter non-huruf (kecuali spasi, apostrof, dan titik)
+  // Cegah angka maupun karakter non-huruf (kecuali spasi, apostrof, titik, dan tanda hubung)
   if (/[0-9]/.test(trimmed)) {
     return {
       valid: false,
@@ -34,7 +34,7 @@ window.validateStudentNameInput = function validateStudentNameInput(rawName, exi
   if (!/^[A-Za-zÀ-ÖØ-öø-ÿ\s'.-]+$/.test(trimmed)) {
     return {
       valid: false,
-      message: "Nama lengkap hanya boleh menggunakan huruf, spasi, titik (.), atau apostrof (').",
+      message: "Nama lengkap hanya boleh menggunakan huruf, spasi, titik (.), apostrof ('), atau tanda hubung (-).",
     };
   }
 
@@ -43,15 +43,17 @@ window.validateStudentNameInput = function validateStudentNameInput(rawName, exi
     return { valid: false, message: "Format nama kurang valid. Pastikan menggunakan huruf alfabet." };
   }
 
+  const records = Array.isArray(existingRecords) ? existingRecords : [];
+
   // Cek duplikat berdasarkan normalisasi huruf/kata yang sudah ada
-  const duplicate = existingRecords.find((item) => {
-    if (ignoreId && item.id === ignoreId) return false;
+  const duplicate = records.find((item) => {
+    if (!item || !item.nama) return false;
+    if (ignoreId && String(item.id) === String(ignoreId)) return false;
     const existingKey = window.normalizeNameKey(item.nama);
     if (!existingKey) return false;
 
     if (existingKey === candidateKey) return true;
 
-    // Cegah duplikat variasi angka/kode tempelan pada nama yang sama
     const strippedCandidate = candidateKey.replace(/\s+(ke|no|nomor|bagian|part|v)\s*[a-z]*$/i, "").trim();
     const strippedExisting = existingKey.replace(/\s+(ke|no|nomor|bagian|part|v)\s*[a-z]*$/i, "").trim();
     return strippedCandidate.length >= 4 && strippedCandidate === strippedExisting;

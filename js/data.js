@@ -1,3 +1,7 @@
+// ============================================================================
+// DATA KONFIGURASI, KKM, BOBOT & HELPER NILAI — SMAN 4 MANADO
+// ============================================================================
+
 window.KKM_BY_CLASS = {
   "X-2": 75,
   "XI-2": 80,
@@ -35,6 +39,7 @@ window.calculateFinalScore = function calculateFinalScore(
   catatan = 0,
   tugasKelompok = 0,
   ujianPraktek = 0,
+  kehadiran = 0,
   nilaiAkhirSemester = 0
 ) {
   const nums = [
@@ -42,13 +47,14 @@ window.calculateFinalScore = function calculateFinalScore(
     catatan,
     tugasKelompok,
     ujianPraktek,
+    kehadiran,
     nilaiAkhirSemester,
   ].map((v) => {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   });
 
-  const avg = nums.reduce((acc, val) => acc + val, 0) / 5;
+  const avg = nums.reduce((acc, val) => acc + val, 0) / 6;
   return Math.round(avg * 10) / 10;
 };
 

@@ -1,63 +1,32 @@
-/* Custom styles & smooth refinements for Portal Nilai Informatika SMAN 4 Manado */
+/* ============================================================================
+   GAYA KUSTOM TAMBAHAN — PORTAL NILAI INFORMATIKA SMAN 4 MANADO
+   ============================================================================ */
 
-.nav-link.active {
-  background-color: #1d4ed8;
-  color: #ffffff;
-  box-shadow: 0 6px 16px -4px rgba(29, 78, 216, 0.35);
-}
-
-.nav-link:not(.active) {
-  color: #475569;
-}
-
-.dark .nav-link:not(.active) {
-  color: #cbd5e1;
-}
-
-.nav-link:not(.active):hover {
-  background-color: rgba(148, 163, 184, 0.16);
-}
-
+.nav-link.active,
 .mobile-nav-link.active {
   background-color: #1d4ed8;
   color: #ffffff;
 }
 
-.mobile-nav-link:not(.active) {
-  color: #334155;
+.dark .nav-link.active,
+.dark .mobile-nav-link.active {
+  background-color: #2563eb;
+  color: #ffffff;
 }
 
-.dark .mobile-nav-link:not(.active) {
-  color: #cbd5e1;
-}
+@media print {
+  header,
+  nav,
+  aside,
+  footer,
+  #gatekeeper-overlay,
+  #student-print-card-btn,
+  .admin-only-logo-control {
+    display: none !important;
+  }
 
-.mobile-nav-link:not(.active):hover {
-  background-color: rgba(148, 163, 184, 0.16);
-}
-
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
-}
-```[cite: 11]
-
-### `vercel.json`
-```json
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
 }
