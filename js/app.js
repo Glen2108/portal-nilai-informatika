@@ -2101,13 +2101,51 @@
   }
 
   function escapeCsvCell(value) {
-    const str = String(value ?? "");
-    const neutralized = /^[=+\-@\t\r\n]/.test(str) ? `'${str}` : str;
-    if (/[",\r\n]/.test(neutralized)) {
-      return `"${neutralized.replace(/"/g, '""')}"`;
-    }
-    return neutralized;
-  }
+  const str = value === null || value === undefined ? "" : String(value);
+  const safeStr = str.replace(/"/g, '""');
+  return `"${safeStr}"`;
+}
+
+function exportGradesToCsv(rows, className = "Semua-Kelas") {
+  const headers = [
+    "No",
+    "Nama Lengkap",
+    "Kelas",
+    "Nilai Tugas",
+    "UTS",
+    "UAS",
+    "Nilai Akhir",
+    "Predikat"
+  ];
+
+  const csvLines = [
+    headers.map(escapeCsvCell).join(","),
+    ...rows.map((item, index) => [
+      index + 1,
+      item.nama,
+      item.kelas,
+      item.tugas,
+      item.uts,
+      item.uas,
+      item.nilaiAkhir,
+      item.predikat
+    ].map(escapeCsvCell).join(","))
+  ];
+
+  // \uFEFF agar Excel membuka UTF-8 dengan rapi
+  const csvContent = "\uFEFF" + csvLines.join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+
+  const cleanClass = String(className).trim().replace(/\s+/g, "-");
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `rekap-nilai-informatika-${cleanClass}-2026-2027.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
   function getExportScopeRows() {
     const selectedClass = dom.adminClassFilter ? dom.adminClassFilter.value : state.adminClassFilter || "ALL";
